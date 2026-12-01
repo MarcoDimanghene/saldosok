@@ -1,7 +1,13 @@
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 from datetime import datetime, date
 from typing import Optional
 from decimal import Decimal
+from back.invoice_numbers import format_invoice_number, format_point_of_sale
+
+
+PointOfSale = Annotated[str, BeforeValidator(format_point_of_sale)]
+InvoiceNumber = Annotated[str, BeforeValidator(format_invoice_number)]
 
 # =====================================================================
 # 1. SCHEMA BASE COMÚN (Campos compartidos por compras y ventas)
@@ -10,8 +16,8 @@ class InvoiceBase(BaseModel):
     issuer_id: int
     receiver_id: int
     letter: str = Field(..., max_length=1)  # Ej: 'A', 'B', 'C'
-    point_of_sale: int
-    invoice_number: int
+    point_of_sale: PointOfSale
+    invoice_number: InvoiceNumber
     cae: Optional[str] = None
     issue_date: date
     total_amount: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
@@ -41,8 +47,8 @@ class PurchasePendingCreate(BaseModel):
 
 class PurchaseInvoiceComplete(BaseModel):
     letter: str = Field(..., min_length=1, max_length=1)
-    point_of_sale: int = Field(..., ge=0)
-    invoice_number: int = Field(..., gt=0)
+    point_of_sale: PointOfSale
+    invoice_number: InvoiceNumber
     cae: Optional[str] = None
     issue_date: date
     due_date: Optional[date] = None
@@ -54,8 +60,8 @@ class PurchaseInvoiceUpdate(BaseModel):
     issuer_id: Optional[int] = None
     receiver_id: Optional[int] = None
     letter: Optional[str] = None
-    point_of_sale: Optional[int] = None
-    invoice_number: Optional[int] = None
+    point_of_sale: Optional[PointOfSale] = None
+    invoice_number: Optional[InvoiceNumber] = None
     cae: Optional[str] = None
     issue_date: Optional[date] = None
     due_date: Optional[date] = None
@@ -71,8 +77,8 @@ class PurchaseInvoiceResponse(BaseModel):
     proveedor_id: int
     receptor_id: Optional[int] = None
     letra: Optional[str] = None
-    punto_venta: Optional[int] = None
-    nro_factura: Optional[int] = None
+    punto_venta: Optional[str] = None
+    nro_factura: Optional[str] = None
     cae: Optional[str] = None
     fecha_emision: Optional[date] = None
     fecha_vencimiento: Optional[date] = None
@@ -105,8 +111,8 @@ class SalesInvoiceUpdate(BaseModel):
     issuer_id: Optional[int] = None
     receiver_id: Optional[int] = None
     letter: Optional[str] = None
-    point_of_sale: Optional[int] = None
-    invoice_number: Optional[int] = None
+    point_of_sale: Optional[PointOfSale] = None
+    invoice_number: Optional[InvoiceNumber] = None
     cae: Optional[str] = None
     issue_date: Optional[date] = None
     estimated_payment_date: Optional[date] = None
@@ -119,8 +125,8 @@ class SalesInvoiceResponse(BaseModel):
     emisor_id: Optional[int] = None
     cliente_id: int
     letra: Optional[str] = None
-    punto_venta: Optional[int] = None
-    nro_factura: Optional[int] = None
+    punto_venta: Optional[str] = None
+    nro_factura: Optional[str] = None
     cae: Optional[str] = None
     fecha_emision: Optional[date] = None
     fecha_pago_approx: Optional[date] = None

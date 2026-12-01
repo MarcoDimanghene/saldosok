@@ -22,6 +22,14 @@ class PurchaseInvoice(Base):
     __tablename__ = "facturas_compra"
     __table_args__ = (
         UniqueConstraint("numero_interno", name="uq_facturas_compra_numero_interno"),
+        UniqueConstraint(
+            "tenant_id",
+            "proveedor_id",
+            "letra",
+            "punto_venta",
+            "nro_factura",
+            name="uq_compra_comprobante",
+        ),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -34,8 +42,8 @@ class PurchaseInvoice(Base):
     receptor_id = Column(Integer, ForeignKey("clientes.id"), nullable=True)
     
     letra = Column(String(1))
-    punto_venta = Column(Integer)
-    nro_factura = Column(Integer)
+    punto_venta = Column(String(5))
+    nro_factura = Column(String(8))
     cae = Column(String)
     fecha_emision = Column(Date)
     fecha_vencimiento = Column(Date)
@@ -56,6 +64,11 @@ class PurchaseInvoice(Base):
     proveedor = relationship("Company", foreign_keys=[proveedor_id])
     receptor = relationship("Company", foreign_keys=[receptor_id])
     pagos = relationship("PurchasePayment", back_populates="factura")
+    imputaciones = relationship(
+        "PaymentInvoiceAllocation",
+        back_populates="factura",
+        cascade="all, delete-orphan",
+    )
     resultado_operativo = relationship(
         "OperatingResult",
         back_populates="factura",
@@ -64,10 +77,18 @@ class PurchaseInvoice(Base):
 
     @property
     def monto_pagado(self):
-        return sum(
+        direct_payments = sum(
             (pago.monto or Decimal("0.00") for pago in self.pagos),
             Decimal("0.00"),
         )
+        allocated_payments = sum(
+            (
+                imputacion.monto_imputado or Decimal("0.00")
+                for imputacion in self.imputaciones
+            ),
+            Decimal("0.00"),
+        )
+        return direct_payments + allocated_payments
 
 
 # ==========================================
@@ -75,6 +96,17 @@ class PurchaseInvoice(Base):
 # ==========================================
 class SalesInvoice(Base):
     __tablename__ = "facturas_venta"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "emisor_id",
+            "cliente_id",
+            "letra",
+            "punto_venta",
+            "nro_factura",
+            name="uq_venta_comprobante",
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     
@@ -86,8 +118,8 @@ class SalesInvoice(Base):
     emisor_id = Column(Integer, ForeignKey("clientes.id"), nullable=True)
     
     letra = Column(String(1))
-    punto_venta = Column(Integer)
-    nro_factura = Column(Integer)
+    punto_venta = Column(String(5))
+    nro_factura = Column(String(8))
     cae = Column(String)
     fecha_emision = Column(Date)
     fecha_pago_approx = Column(Date)

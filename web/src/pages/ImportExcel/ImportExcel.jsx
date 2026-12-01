@@ -112,8 +112,8 @@ const ImportExcel = () => {
           <li>La plantilla contiene hojas independientes para Empresas, Ventas, Compras, Cobros y Pagos.</li>
           <li>Podés incluir varias razones sociales emisoras en Empresas. Elegí la emisora de cada factura en Ventas usando su CUIT.</li>
           <li>El perfil de organización es independiente de las razones sociales que emiten tus facturas.</li>
-          <li>Las compras de esta plantilla corresponden a facturas formales; los pagos y cobros se vinculan por los datos de la factura.</li>
-          <li>Se aceptan facturas nuevas incluidas en el archivo y movimientos aplicados a facturas ya existentes.</li>
+          <li>Las compras de esta plantilla corresponden a facturas formales; para cargar pagos o cobros a cuenta, dejá vacíos los datos de factura e indicá el CUIT de la contraparte.</li>
+          <li>Los pagos pueden incluir el número de planilla o referencia de liquidación y luego imputarse a facturas desde Compras.</li>
           <li>La importación es integral: ante cualquier error no se guarda ninguna fila. Corregí los errores informados y volvé a importar.</li>
         </Guidance>
         <Button type="button" $variant="secondary" onClick={handleDownloadTemplate}>

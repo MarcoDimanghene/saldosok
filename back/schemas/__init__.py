@@ -9,7 +9,15 @@ from .operating_results import (
     OperatingResultUpdate,
     OperatingResultResponse,
 )
-from .payments import CollectionCreate, CollectionResponse, PaymentCreate, PaymentResponse
+from .payments import (
+    CollectionCreate,
+    CollectionResponse,
+    PaymentCreate,
+    PaymentResponse,
+    PaymentAllocationCreate,
+    PaymentAllocationsReplace,
+    PaymentAllocationResponse,
+)
 from .user import (
     UserCreate, UserUpdate, UserPasswordUpdate, UserResponse, UserCreateResponse, UserInDB,
     EmailVerificationRequest, EmailVerificationToken, EmailVerificationResponse,

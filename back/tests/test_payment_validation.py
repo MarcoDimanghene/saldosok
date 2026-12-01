@@ -11,14 +11,27 @@ from back import models
 from back.crud.payments import (
     create_collection,
     create_payment,
+    delete_payment_allocation,
     delete_collection,
     get_collections_by_invoice_id,
     get_payments_by_invoice_id,
+    replace_payment_allocations,
     update_collection,
     update_payment,
 )
-from back.schemas.payments import CollectionCreate, PaymentCreate
-from back.schemas.invoices import PurchaseInvoiceResponse, SalesInvoiceResponse
+from back.crud.invoices import create_purchase_invoice, create_sales_invoice
+from back.schemas.payments import (
+    CollectionCreate,
+    PaymentAllocationCreate,
+    PaymentAllocationsReplace,
+    PaymentCreate,
+)
+from back.schemas.invoices import (
+    PurchaseInvoiceCreate,
+    PurchaseInvoiceResponse,
+    SalesInvoiceCreate,
+    SalesInvoiceResponse,
+)
 from database.database import Base
 
 
@@ -39,6 +52,9 @@ class PaymentValidationTests(unittest.TestCase):
             cuit="20111111111",
             razon_social="Empresa de prueba",
             tenant_id=self.tenant.id,
+            es_cliente=True,
+            es_proveedor=True,
+            es_emisor=True,
         )
         self.session.add(self.company)
         self.session.flush()
@@ -210,6 +226,231 @@ class PaymentValidationTests(unittest.TestCase):
             [movement.id for movement in payments],
             [second_payment.id, first_payment.id],
         )
+
+    def test_account_payment_can_be_allocated_and_unallocated_across_invoices(self):
+        payment = create_payment(
+            self.session,
+            self.tenant.id,
+            PaymentCreate(
+                company_id=self.company.id,
+                amount="80.00",
+                payment_date=date.today(),
+                liquidation_reference="PLAN-2026-04",
+            ),
+        )
+        invoices = [
+            models.PurchaseInvoice(
+                tenant_id=self.tenant.id,
+                proveedor_id=self.company.id,
+                monto_total=Decimal("50.00"),
+                estado="pendiente",
+            )
+            for _ in range(2)
+        ]
+        self.session.add_all(invoices)
+        self.session.commit()
+
+        allocations = replace_payment_allocations(
+            self.session,
+            self.tenant.id,
+            payment.id,
+            PaymentAllocationsReplace(
+                allocations=[
+                    PaymentAllocationCreate(
+                        invoice_id=invoices[0].id,
+                        amount="50.00",
+                    ),
+                    PaymentAllocationCreate(
+                        invoice_id=invoices[1].id,
+                        amount="30.00",
+                    ),
+                ]
+            ),
+        )
+
+        self.assertIsNone(payment.factura_compra_id)
+        self.assertEqual(payment.tipo_pago, "pago_planilla")
+        self.assertEqual(invoices[0].estado, "pagado")
+        self.assertEqual(invoices[1].estado, "parcial")
+        self.assertEqual(invoices[1].monto_pagado, Decimal("30.00"))
+
+        with self.assertRaises(HTTPException) as invoice_balance_error:
+            replace_payment_allocations(
+                self.session,
+                self.tenant.id,
+                payment.id,
+                PaymentAllocationsReplace(
+                    allocations=[
+                        PaymentAllocationCreate(
+                            invoice_id=invoices[0].id,
+                            amount="51.00",
+                        )
+                    ]
+                ),
+            )
+        self.assertEqual(invoice_balance_error.exception.status_code, 400)
+
+        with self.assertRaises(HTTPException) as error:
+            replace_payment_allocations(
+                self.session,
+                self.tenant.id,
+                payment.id,
+                PaymentAllocationsReplace(
+                    allocations=[
+                        PaymentAllocationCreate(
+                            invoice_id=invoices[0].id,
+                            amount="50.00",
+                        ),
+                        PaymentAllocationCreate(
+                            invoice_id=invoices[1].id,
+                            amount="40.00",
+                        ),
+                    ]
+                ),
+            )
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertEqual(invoices[1].monto_pagado, Decimal("30.00"))
+
+        second_payment = create_payment(
+            self.session,
+            self.tenant.id,
+            PaymentCreate(
+                company_id=self.company.id,
+                amount="15.00",
+                payment_date=date.today(),
+                liquidation_reference="PLAN-2026-05",
+            ),
+        )
+        replace_payment_allocations(
+            self.session,
+            self.tenant.id,
+            second_payment.id,
+            PaymentAllocationsReplace(
+                allocations=[
+                    PaymentAllocationCreate(
+                        invoice_id=invoices[1].id,
+                        amount="15.00",
+                    )
+                ]
+            ),
+        )
+        self.assertEqual(invoices[1].monto_pagado, Decimal("45.00"))
+
+        delete_payment_allocation(
+            self.session,
+            self.tenant.id,
+            payment.id,
+            allocations[1].id,
+        )
+        self.assertEqual(invoices[1].estado, "parcial")
+        self.assertEqual(invoices[1].monto_pagado, Decimal("15.00"))
+
+    def test_invoice_schema_pads_point_of_sale_and_invoice_number(self):
+        invoice = SalesInvoiceCreate(
+            issuer_id=self.company.id,
+            receiver_id=self.company.id,
+            letter="A",
+            point_of_sale=1,
+            invoice_number=1001,
+            issue_date=date.today(),
+            estimated_payment_date=date.today(),
+            total_amount="10.00",
+        )
+
+        self.assertEqual(invoice.point_of_sale, "0001")
+        self.assertEqual(invoice.invoice_number, "00001001")
+
+    def test_collection_can_be_recorded_as_client_account_credit(self):
+        collection = create_collection(
+            self.session,
+            self.tenant.id,
+            CollectionCreate(
+                company_id=self.company.id,
+                amount="25.00",
+                collection_date=date.today(),
+            ),
+        )
+
+        self.assertIsNone(collection.factura_venta_id)
+        self.assertEqual(collection.tipo_cobro, "cobro_a_cuenta")
+
+    def test_payment_allocation_can_create_formal_invoice_atomically(self):
+        payment = create_payment(
+            self.session,
+            self.tenant.id,
+            PaymentCreate(
+                company_id=self.company.id,
+                amount="80.00",
+                payment_date=date.today(),
+                liquidation_reference="PLAN-2026-06",
+            ),
+        )
+
+        allocations = replace_payment_allocations(
+            self.session,
+            self.tenant.id,
+            payment.id,
+            PaymentAllocationsReplace(
+                allocations=[
+                    PaymentAllocationCreate(
+                        amount="40.00",
+                        new_invoice=PurchaseInvoiceCreate(
+                            issuer_id=self.company.id,
+                            letter="A",
+                            point_of_sale=2,
+                            invoice_number=123,
+                            issue_date=date.today(),
+                            total_amount="100.00",
+                        ),
+                    )
+                ]
+            ),
+        )
+
+        invoice = self.session.query(models.PurchaseInvoice).filter_by(
+            punto_venta="0002",
+            nro_factura="00000123",
+        ).one()
+        self.assertTrue(invoice.factura_recibida)
+        self.assertTrue(invoice.numero_interno.startswith("COMP-"))
+        self.assertEqual(invoice.monto_pagado, Decimal("40.00"))
+        self.assertEqual(allocations[0].factura_compra_id, invoice.id)
+
+    def test_sales_invoice_duplicate_is_rejected_with_descriptive_400(self):
+        data = SalesInvoiceCreate(
+            issuer_id=self.company.id,
+            receiver_id=self.company.id,
+            letter="A",
+            point_of_sale=1,
+            invoice_number=1001,
+            issue_date=date.today(),
+            estimated_payment_date=date.today(),
+            total_amount="10.00",
+        )
+        create_sales_invoice(self.session, self.tenant.id, data)
+
+        with self.assertRaises(HTTPException) as error:
+            create_sales_invoice(self.session, self.tenant.id, data)
+
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertIn("Ya existe una factura de venta", error.exception.detail)
+
+    def test_purchase_invoice_duplicate_is_rejected_with_descriptive_400(self):
+        data = PurchaseInvoiceCreate(
+            issuer_id=self.company.id,
+            letter="A",
+            point_of_sale=1,
+            invoice_number=1001,
+            issue_date=date.today(),
+            total_amount="10.00",
+        )
+        create_purchase_invoice(self.session, self.tenant.id, data)
+
+        with self.assertRaises(HTTPException) as error:
+            create_purchase_invoice(self.session, self.tenant.id, data)
+
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertIn("Ya existe una factura de compra", error.exception.detail)
 
 
 if __name__ == "__main__":

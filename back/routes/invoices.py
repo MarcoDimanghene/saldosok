@@ -34,7 +34,10 @@ def create_sales_invoice(invoice: schemas.SalesInvoiceCreate, db: Session= Depen
     else None
   )
   if existing_invoice:
-      raise HTTPException(status_code=400, detail="Invoice already exists")
+      raise HTTPException(
+        status_code=400,
+        detail="El CAE ya está registrado en otra factura de venta.",
+      )
   if invoice.tipo_comprobante in ["nota_credito", "nota_debito"]:
     if (
       not is_tenant_admin_or_analyst(current_user)
@@ -114,7 +117,10 @@ def create_purchase_invoice(invoice: schemas.PurchaseInvoiceCreate, db: Session=
     else None
   )
   if existing_invoice_p:
-      raise HTTPException(status_code=400, detail="Invoice already exists")
+      raise HTTPException(
+        status_code=400,
+        detail="El CAE ya está registrado en otra factura de compra.",
+      )
   if invoice.tipo_comprobante in ["nota_credito", "nota_debito"]:
     if (
       not is_tenant_admin_or_analyst(current_user)

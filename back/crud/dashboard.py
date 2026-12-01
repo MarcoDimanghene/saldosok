@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from .. import models
 from back.services.invoice_balances import get_adjusted_invoice_totals
+from back.services.payment_totals import get_purchase_paid_totals
 
 
 # Expresión SQL: monto con signo según el tipo de comprobante
@@ -53,24 +54,26 @@ def _obtener_saldos_por_fecha(
     desde: date,
     hasta: date,
 ):
-    pagos_por_factura = (
-        db.query(
-            payment_invoice_column.label("invoice_id"),
-            func.sum(payment_model.monto).label("total_pagado"),
-        )
-        .filter(payment_model.tenant_id == tenant_id)
-        .group_by(payment_invoice_column)
-        .subquery()
-    )
+    if payment_model is models.PurchasePayment:
+        paid_totals = get_purchase_paid_totals(db, tenant_id)
+    else:
+        paid_totals = {
+            invoice_id: Decimal(amount or 0)
+            for invoice_id, amount in db.query(
+                payment_invoice_column,
+                func.sum(payment_model.monto),
+            )
+            .filter(
+                payment_model.tenant_id == tenant_id,
+                payment_invoice_column.isnot(None),
+            )
+            .group_by(payment_invoice_column)
+            .all()
+        }
     rows = (
         db.query(
             invoice_model.id,
             due_date_column,
-            func.coalesce(pagos_por_factura.c.total_pagado, 0),
-        )
-        .outerjoin(
-            pagos_por_factura,
-            pagos_por_factura.c.invoice_id == invoice_model.id,
         )
         .filter(
             invoice_model.tenant_id == tenant_id,
@@ -85,9 +88,14 @@ def _obtener_saldos_por_fecha(
     )
     adjusted_totals = get_adjusted_invoice_totals(db, tenant_id, invoice_model)
     return [
-        (due_date, adjusted_totals.get(invoice_id, Decimal("0.00")) - Decimal(paid or 0))
-        for invoice_id, due_date, paid in rows
-        if adjusted_totals.get(invoice_id, Decimal("0.00")) - Decimal(paid or 0) > 0
+        (
+            due_date,
+            adjusted_totals.get(invoice_id, Decimal("0.00"))
+            - paid_totals.get(invoice_id, Decimal("0.00")),
+        )
+        for invoice_id, due_date in rows
+        if adjusted_totals.get(invoice_id, Decimal("0.00"))
+        - paid_totals.get(invoice_id, Decimal("0.00")) > 0
     ]
 
 
@@ -98,23 +106,25 @@ def _saldo_total_pendiente(
     payment_model,
     payment_invoice_column,
 ) -> Decimal:
-    payments_by_invoice = (
-        db.query(
-            payment_invoice_column.label("invoice_id"),
-            func.sum(payment_model.monto).label("total_pagado"),
-        )
-        .filter(payment_model.tenant_id == tenant_id)
-        .group_by(payment_invoice_column)
-        .subquery()
-    )
+    if payment_model is models.PurchasePayment:
+        paid_totals = get_purchase_paid_totals(db, tenant_id)
+    else:
+        paid_totals = {
+            invoice_id: Decimal(amount or 0)
+            for invoice_id, amount in db.query(
+                payment_invoice_column,
+                func.sum(payment_model.monto),
+            )
+            .filter(
+                payment_model.tenant_id == tenant_id,
+                payment_invoice_column.isnot(None),
+            )
+            .group_by(payment_invoice_column)
+            .all()
+        }
     rows = (
         db.query(
             invoice_model.id,
-            func.coalesce(payments_by_invoice.c.total_pagado, 0),
-        )
-        .outerjoin(
-            payments_by_invoice,
-            payments_by_invoice.c.invoice_id == invoice_model.id,
         )
         .filter(
             invoice_model.tenant_id == tenant_id,
@@ -130,10 +140,10 @@ def _saldo_total_pendiente(
         (
             max(
                 adjusted_totals.get(invoice_id, Decimal("0.00"))
-                - Decimal(paid or 0),
+                - paid_totals.get(invoice_id, Decimal("0.00")),
                 Decimal("0.00"),
             )
-            for invoice_id, paid in rows
+            for (invoice_id,) in rows
         ),
         Decimal("0.00"),
     )

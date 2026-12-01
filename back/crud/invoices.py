@@ -1,4 +1,5 @@
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from back import models, schemas
 from sqlalchemy import cast, String, func
@@ -6,6 +7,9 @@ from back.services.audit import record_audit_event, snapshot_fields
 from back.services.invoice_balances import (
     attach_adjusted_invoice_totals,
     get_adjusted_invoice_total,
+)
+from back.services.payment_totals import (
+    get_purchase_paid_total,
 )
 
 _SALES_AUDIT_FIELDS = (
@@ -76,6 +80,81 @@ def _require_tenant_company(
 def _assign_internal_number(db: Session, invoice: models.PurchaseInvoice, tenant_id: int):
     db.flush()
     invoice.numero_interno = f"COMP-{tenant_id}-{invoice.id:06d}"
+
+
+def _ensure_sales_invoice_unique(
+    db: Session,
+    tenant_id: int,
+    issuer_id: int,
+    client_id: int,
+    letter: str | None,
+    point_of_sale: str | None,
+    invoice_number: str | None,
+    excluding_id: int | None = None,
+) -> None:
+    if not all((letter, point_of_sale, invoice_number)):
+        return
+    query = db.query(models.SalesInvoice).filter(
+        models.SalesInvoice.tenant_id == tenant_id,
+        models.SalesInvoice.emisor_id == issuer_id,
+        models.SalesInvoice.cliente_id == client_id,
+        models.SalesInvoice.letra == letter,
+        models.SalesInvoice.punto_venta == point_of_sale,
+        models.SalesInvoice.nro_factura == invoice_number,
+    )
+    if excluding_id is not None:
+        query = query.filter(models.SalesInvoice.id != excluding_id)
+    if query.first():
+        raise HTTPException(
+            status_code=400,
+            detail="Ya existe una factura de venta con ese emisor, cliente, letra, punto de venta y número.",
+        )
+
+
+def _ensure_purchase_invoice_unique(
+    db: Session,
+    tenant_id: int,
+    supplier_id: int,
+    letter: str | None,
+    point_of_sale: str | None,
+    invoice_number: str | None,
+    excluding_id: int | None = None,
+) -> None:
+    if not all((letter, point_of_sale, invoice_number)):
+        return
+    query = db.query(models.PurchaseInvoice).filter(
+        models.PurchaseInvoice.tenant_id == tenant_id,
+        models.PurchaseInvoice.proveedor_id == supplier_id,
+        models.PurchaseInvoice.letra == letter,
+        models.PurchaseInvoice.punto_venta == point_of_sale,
+        models.PurchaseInvoice.nro_factura == invoice_number,
+    )
+    if excluding_id is not None:
+        query = query.filter(models.PurchaseInvoice.id != excluding_id)
+    if query.first():
+        raise HTTPException(
+            status_code=400,
+            detail="Ya existe una factura de compra con ese proveedor, letra, punto de venta y número.",
+        )
+
+
+def _raise_duplicate_invoice_error(error: IntegrityError, invoice_type: str) -> None:
+    message = str(error.orig)
+    if "uq_venta_comprobante" in message or (
+        invoice_type == "venta"
+        and "facturas_venta.tenant_id" in message
+        and "facturas_venta.nro_factura" in message
+    ):
+        detail = "Ya existe una factura de venta con ese emisor, cliente, letra, punto de venta y número."
+    elif "uq_compra_comprobante" in message or (
+        invoice_type == "compra"
+        and "facturas_compra.tenant_id" in message
+        and "facturas_compra.nro_factura" in message
+    ):
+        detail = "Ya existe una factura de compra con ese proveedor, letra, punto de venta y número."
+    else:
+        raise error
+    raise HTTPException(status_code=400, detail=detail) from error
 
 
 def _validate_note_origin(
@@ -215,10 +294,13 @@ def _refresh_invoice_status(db: Session, tenant_id: int, invoice_model, invoice_
     else:
         payment_model = models.PurchasePayment
         payment_invoice_column = models.PurchasePayment.factura_compra_id
-    paid = db.query(func.coalesce(func.sum(payment_model.monto), 0)).filter(
-        payment_model.tenant_id == tenant_id,
-        payment_invoice_column == invoice.id,
-    ).scalar()
+    if invoice_model is models.PurchaseInvoice:
+        paid = get_purchase_paid_total(db, tenant_id, invoice.id)
+    else:
+        paid = db.query(func.coalesce(func.sum(payment_model.monto), 0)).filter(
+            payment_model.tenant_id == tenant_id,
+            payment_invoice_column == invoice.id,
+        ).scalar()
     adjusted_total = get_adjusted_invoice_total(db, tenant_id, invoice)
     if paid >= adjusted_total:
         invoice.estado = "pagado"
@@ -269,6 +351,15 @@ def create_sales_invoice(db: Session, tenant_id: int, invoice: schemas.SalesInvo
         require_client=True,
     )
     _require_tenant_company(db, tenant_id, invoice.issuer_id, require_issuer=True)
+    _ensure_sales_invoice_unique(
+        db,
+        tenant_id,
+        invoice.issuer_id,
+        invoice.receiver_id,
+        invoice.letter,
+        invoice.point_of_sale,
+        invoice.invoice_number,
+    )
     origin = _validate_note_origin(
         db,
         tenant_id,
@@ -294,7 +385,11 @@ def create_sales_invoice(db: Session, tenant_id: int, invoice: schemas.SalesInvo
         factura_origen_id=invoice.factura_origen_id
     )
     db.add(db_invoice)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "venta")
     if origin is not None:
         root = _invoice_root(db, tenant_id, models.SalesInvoice, origin)
         if root is not None:
@@ -307,7 +402,11 @@ def create_sales_invoice(db: Session, tenant_id: int, invoice: schemas.SalesInvo
         db_invoice.id,
         after_data=snapshot_fields(db_invoice, _SALES_AUDIT_FIELDS),
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "venta")
     db.refresh(db_invoice)
     return db_invoice
 
@@ -355,6 +454,16 @@ def update_sales_invoice(db: Session, tenant_id: int, invoice_id: int, invoice_u
     old_root = _invoice_root(db, tenant_id, models.SalesInvoice, db_invoice)
     issuer_id = send_data.get("issuer_id", db_invoice.emisor_id)
     receiver_id = send_data.get("receiver_id", db_invoice.cliente_id)
+    _ensure_sales_invoice_unique(
+        db,
+        tenant_id,
+        issuer_id,
+        receiver_id,
+        send_data.get("letter", db_invoice.letra),
+        send_data.get("point_of_sale", db_invoice.punto_venta),
+        send_data.get("invoice_number", db_invoice.nro_factura),
+        excluding_id=invoice_id,
+    )
     invoice_type = send_data.get("tipo_comprobante", db_invoice.tipo_comprobante)
     origin_id = send_data.get("factura_origen_id", db_invoice.factura_origen_id)
     new_root = _validate_note_origin(
@@ -389,6 +498,11 @@ def update_sales_invoice(db: Session, tenant_id: int, invoice_id: int, invoice_u
         if columna and hasattr(db_invoice, columna):
             setattr(db_invoice, columna, value)
 
+    try:
+        db.flush()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "venta")
     affected_roots = {
         root.id for root in (old_root, new_root) if root is not None
     }
@@ -406,7 +520,11 @@ def update_sales_invoice(db: Session, tenant_id: int, invoice_id: int, invoice_u
         before_data=before_data,
         after_data=snapshot_fields(db_invoice, _SALES_AUDIT_FIELDS),
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "venta")
     db.refresh(db_invoice)
     return db_invoice
 
@@ -464,6 +582,14 @@ def create_purchase_invoice(db: Session, tenant_id: int, invoice: schemas.Purcha
     )
     if invoice.receiver_id is not None:
         _require_tenant_company(db, tenant_id, invoice.receiver_id)
+    _ensure_purchase_invoice_unique(
+        db,
+        tenant_id,
+        invoice.issuer_id,
+        invoice.letter,
+        invoice.point_of_sale,
+        invoice.invoice_number,
+    )
     origin = _validate_note_origin(
         db,
         tenant_id,
@@ -493,7 +619,11 @@ def create_purchase_invoice(db: Session, tenant_id: int, invoice: schemas.Purcha
         factura_origen_id=invoice.factura_origen_id
     )
     db.add(db_invoice)
-    _assign_internal_number(db, db_invoice, tenant_id)
+    try:
+        _assign_internal_number(db, db_invoice, tenant_id)
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "compra")
     if origin is not None:
         root = _invoice_root(db, tenant_id, models.PurchaseInvoice, origin)
         if root is not None:
@@ -506,7 +636,11 @@ def create_purchase_invoice(db: Session, tenant_id: int, invoice: schemas.Purcha
         db_invoice.id,
         after_data=snapshot_fields(db_invoice, _PURCHASE_AUDIT_FIELDS),
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "compra")
     db.refresh(db_invoice)
     return db_invoice
 
@@ -570,12 +704,16 @@ def complete_pending_purchase(
             status_code=409,
             detail="El CAE ya está registrado en otra compra.",
         )
-    paid_total = db.query(
-        func.coalesce(func.sum(models.PurchasePayment.monto), 0)
-    ).filter(
-        models.PurchasePayment.tenant_id == tenant_id,
-        models.PurchasePayment.factura_compra_id == invoice.id,
-    ).scalar()
+    _ensure_purchase_invoice_unique(
+        db,
+        tenant_id,
+        invoice.proveedor_id,
+        data.letter,
+        data.point_of_sale,
+        data.invoice_number,
+        excluding_id=invoice.id,
+    )
+    paid_total = get_purchase_paid_total(db, tenant_id, invoice.id)
     if data.total_amount < paid_total:
         raise HTTPException(
             status_code=400,
@@ -607,7 +745,11 @@ def complete_pending_purchase(
         before_data=before_data,
         after_data=snapshot_fields(invoice, _PURCHASE_AUDIT_FIELDS),
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "compra")
     db.refresh(invoice)
     return invoice
 
@@ -652,6 +794,15 @@ def update_purchase_invoice(db: Session, tenant_id: int, invoice_id: int, invoic
     old_root = _invoice_root(db, tenant_id, models.PurchaseInvoice, db_invoice)
     issuer_id = update_data.get("issuer_id", db_invoice.proveedor_id)
     receiver_id = update_data.get("receiver_id", db_invoice.receptor_id)
+    _ensure_purchase_invoice_unique(
+        db,
+        tenant_id,
+        issuer_id,
+        update_data.get("letter", db_invoice.letra),
+        update_data.get("point_of_sale", db_invoice.punto_venta),
+        update_data.get("invoice_number", db_invoice.nro_factura),
+        excluding_id=invoice_id,
+    )
     invoice_type = update_data.get("tipo_comprobante", db_invoice.tipo_comprobante)
     origin_id = update_data.get("factura_origen_id", db_invoice.factura_origen_id)
     new_root = _validate_note_origin(
@@ -666,12 +817,7 @@ def update_purchase_invoice(db: Session, tenant_id: int, invoice_id: int, invoic
         invoice_id=invoice_id,
     )
     if "total_amount" in update_data:
-        paid = db.query(
-            func.coalesce(func.sum(models.PurchasePayment.monto), 0)
-        ).filter(
-            models.PurchasePayment.tenant_id == tenant_id,
-            models.PurchasePayment.factura_compra_id == invoice_id,
-        ).scalar()
+        paid = get_purchase_paid_total(db, tenant_id, invoice_id)
         adjusted_total = get_adjusted_invoice_total(db, tenant_id, db_invoice)
         if (invoice_type or "factura") == "factura":
             adjusted_total += update_data["total_amount"] - db_invoice.monto_total
@@ -686,6 +832,11 @@ def update_purchase_invoice(db: Session, tenant_id: int, invoice_id: int, invoic
         if columna and hasattr(db_invoice, columna):
             setattr(db_invoice, columna, value)
 
+    try:
+        db.flush()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "compra")
     affected_roots = {
         root.id for root in (old_root, new_root) if root is not None
     }
@@ -703,7 +854,11 @@ def update_purchase_invoice(db: Session, tenant_id: int, invoice_id: int, invoic
         before_data=before_data,
         after_data=snapshot_fields(db_invoice, _PURCHASE_AUDIT_FIELDS),
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        _raise_duplicate_invoice_error(error, "compra")
     db.refresh(db_invoice)
     return db_invoice
 

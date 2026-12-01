@@ -148,6 +148,10 @@ class FinanceImportTests(unittest.TestCase):
         )
         sales_invoice = self.session.query(models.SalesInvoice).one()
         purchase_invoice = self.session.query(models.PurchaseInvoice).one()
+        self.assertEqual(sales_invoice.punto_venta, "0001")
+        self.assertEqual(sales_invoice.nro_factura, "00000002")
+        self.assertEqual(purchase_invoice.punto_venta, "0001")
+        self.assertEqual(purchase_invoice.nro_factura, "00000002")
         self.assertEqual(sales_invoice.estado, "pagado")
         self.assertEqual(purchase_invoice.estado, "pagado")
         self.assertEqual(sales_invoice.fecha_pago_approx, date(2026, 11, 1))
@@ -333,6 +337,28 @@ class FinanceImportTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(self.session.query(models.SalesInvoice).one().estado, "parcial")
         self.assertEqual(self.session.query(models.PurchaseInvoice).one().estado, "parcial")
+
+    def test_import_registers_payment_to_account_with_planilla_reference(self):
+        payment = self._payment(
+            letra="",
+            punto_venta="",
+            numero_factura="",
+            importe="25.00",
+            nro_planilla="REND-2026-05",
+        )
+
+        result = import_finance_rows(
+            self.session,
+            self.tenant.id,
+            self._payload(payments=[payment]),
+        )
+
+        self.assertTrue(result["ok"])
+        stored_payment = self.session.query(models.PurchasePayment).one()
+        self.assertIsNone(stored_payment.factura_compra_id)
+        self.assertEqual(stored_payment.empresa_id, self.supplier.id)
+        self.assertEqual(stored_payment.referencia_liquidacion, "REND-2026-05")
+        self.assertEqual(stored_payment.tipo_pago, "pago_planilla")
 
     def test_settlements_accumulate_against_existing_paid_balance(self):
         invoice = models.PurchaseInvoice(

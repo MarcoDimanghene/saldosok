@@ -362,6 +362,52 @@ export const MovementCard = styled.section`
   }
 `;
 
+export const AccountMovementList = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+`;
+
+export const AccountMovementCard = styled.section`
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: ${RADIUS.MD};
+  background: rgba(0, 0, 0, 0.12);
+
+  h3 {
+    margin-bottom: 0.65rem;
+    color: #a5f3fc;
+    font-size: 0.95rem;
+  }
+
+  p {
+    margin: 0.3rem 0;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 0.84rem;
+  }
+`;
+
+export const AllocationRows = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+`;
+
+export const AllocationRow = styled.div`
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: ${RADIUS.MD};
+
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+`;
+
 export const EmptyState = styled.p`
   padding: 0.5rem 0;
   color: rgba(255, 255, 255, 0.68);

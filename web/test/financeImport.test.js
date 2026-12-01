@@ -55,6 +55,7 @@ const sheetHeaders = {
     'Letra',
     'Punto de venta',
     'Nro factura',
+    'Nro planilla / referencia de liquidación',
     'Fecha de pago',
     'Importe',
     'Medio de pago',
@@ -120,6 +121,30 @@ test('reads rows from all finance sheets and normalizes Excel dates', async () =
   ]);
   sales.getCell('F3').numFmt = 'dd/mm/yyyy';
   sales.getCell('G3').numFmt = 'dd/mm/yyyy';
+  workbook.getWorksheet('Cobros').addRow([
+    '20111111111',
+    '20222222222',
+    '',
+    '',
+    '',
+    excelDateSerial(2026, 10, 2),
+    75.5,
+    'Transferencia',
+    '',
+    'Anticipo',
+  ]);
+  workbook.getWorksheet('Pagos').addRow([
+    '20333333333',
+    '',
+    '',
+    '',
+    'PL-2026-001',
+    excelDateSerial(2026, 10, 3),
+    50,
+    'Transferencia',
+    '',
+    'Pago de planilla',
+  ]);
 
   const result = await readFinanceWorkbook(await asFile(workbook));
   assert.equal(result.sales.length, 1);
@@ -131,8 +156,14 @@ test('reads rows from all finance sheets and normalizes Excel dates', async () =
   assert.equal(result.companies[0].es_proveedor, 'Sí');
   assert.equal(result.companies[1].es_emisor, 'Sí');
   assert.deepEqual(result.purchases, []);
-  assert.deepEqual(result.collections, []);
-  assert.deepEqual(result.payments, []);
+  assert.equal(result.collections.length, 1);
+  assert.equal(result.collections[0].fecha, '2026-10-02');
+  assert.equal(result.collections[0].importe, 75.5);
+  assert.equal(result.collections[0].numero_factura, '');
+  assert.equal(result.payments.length, 1);
+  assert.equal(result.payments[0].fecha, '2026-10-03');
+  assert.equal(result.payments[0].referencia_liquidacion, 'PL-2026-001');
+  assert.equal(result.payments[0].numero_factura, '');
 });
 
 test('rejects formula cells in an import workbook', async () => {

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from back import models
 from back.crud import payments as crud_payments
@@ -27,6 +27,19 @@ def list_collections_by_invoice(invoice_id: int, db: Session= Depends(get_db), c
     Trae la lista de todos los cobros aplicados a una factura de venta específica.
   """
   return crud_payments.get_collections_by_invoice_id(db=db, tenant_id=current_user.tenant_id, invoice_id=invoice_id)
+
+
+@router.get("/collection/account", response_model=List[schemas.CollectionResponse])
+def list_account_collections(
+    limit: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_sales_user),
+):
+    return crud_payments.get_account_collections(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        limit=limit,
+    )
 @router.put("/collection/{collection_id}", response_model=schemas.CollectionResponse)
 def update_existing_collection(collection_id: int, collection_update: schemas.CollectionCreate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_sales_user)):
     """
@@ -60,6 +73,19 @@ def list_payments_by_invoice(invoice_id: int, db: Session = Depends(get_db), cur
     return crud_payments.get_payments_by_invoice_id(db=db, tenant_id=current_user.tenant_id, invoice_id=invoice_id)
 
 
+@router.get("/payment/account", response_model=List[schemas.PaymentResponse])
+def list_account_payments(
+    limit: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_purchase_user),
+):
+    return crud_payments.get_account_payments(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        limit=limit,
+    )
+
+
 @router.put("/payment/{payment_id}", response_model=schemas.PaymentResponse)
 def update_existing_payment(payment_id: int, payment_update: schemas.PaymentCreate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_purchase_user)):
     """
@@ -74,3 +100,56 @@ def delete_existing_payment(payment_id: int, db: Session = Depends(get_db), curr
     Elimina un pago y recalcula el 'status' de la factura de compra.
     """
     return crud_payments.delete_payment(db=db, tenant_id=current_user.tenant_id, payment_id=payment_id)
+
+
+@router.get(
+    "/payment/{payment_id}/allocations",
+    response_model=List[schemas.PaymentAllocationResponse],
+)
+def list_payment_allocations(
+    payment_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_purchase_user),
+):
+    return crud_payments.get_payment_allocations(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        payment_id=payment_id,
+    )
+
+
+@router.put(
+    "/payment/{payment_id}/allocations",
+    response_model=List[schemas.PaymentAllocationResponse],
+)
+def replace_payment_allocations(
+    payment_id: int,
+    data: schemas.PaymentAllocationsReplace,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_purchase_user),
+):
+    """Reemplaza las imputaciones; cada línea usa una factura existente o nueva."""
+    return crud_payments.replace_payment_allocations(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        payment_id=payment_id,
+        data=data,
+    )
+
+
+@router.delete(
+    "/payment/{payment_id}/allocations/{allocation_id}",
+    status_code=status.HTTP_200_OK,
+)
+def delete_payment_allocation(
+    payment_id: int,
+    allocation_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_purchase_user),
+):
+    return crud_payments.delete_payment_allocation(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        payment_id=payment_id,
+        allocation_id=allocation_id,
+    )

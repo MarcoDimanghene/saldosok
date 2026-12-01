@@ -56,14 +56,19 @@ export const INVOICES_ROUTES = {
 };
 
 export const PAYMENTS_ROUTES = {
+  collectionsAccount: '/payments/collection/account',
   collectionsList: (invoiceId) => `/payments/collection/invoice/${invoiceId}`,
   collectionsCreate: '/payments/collection',
   collectionsUpdate: (collectionId) => `/payments/collection/${collectionId}`,
   collectionsDelete: (collectionId) => `/payments/collection/${collectionId}`,
+  paymentsAccount: '/payments/payment/account',
   paymentsList: (invoiceId) => `/payments/payment/invoice/${invoiceId}`,
   paymentsCreate: '/payments/payment',
   paymentsUpdate: (paymentId) => `/payments/payment/${paymentId}`,
   paymentsDelete: (paymentId) => `/payments/payment/${paymentId}`,
+  paymentAllocations: (paymentId) => `/payments/payment/${paymentId}/allocations`,
+  paymentAllocationDelete: (paymentId, allocationId) =>
+    `/payments/payment/${paymentId}/allocations/${allocationId}`,
 };
 
 export const IMPORTS_ROUTES = {

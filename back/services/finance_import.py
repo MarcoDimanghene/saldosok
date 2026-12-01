@@ -8,6 +8,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from back import models
+from back.invoice_numbers import format_invoice_number, format_point_of_sale
+from back.services.payment_totals import get_purchase_paid_totals
 
 
 MAX_IMPORT_ROWS = 5000
@@ -42,15 +44,22 @@ def _parse_amount(value):
     return amount
 
 
-def _parse_integer(value, minimum=0):
+def _parse_formatted_number(value, formatter, minimum=0):
     try:
         number = Decimal(str(value).strip())
     except (InvalidOperation, TypeError, ValueError, AttributeError):
         return None
     if not number.is_finite() or number != number.to_integral_value():
         return None
-    result = int(number)
-    return result if result >= minimum else None
+    if number < minimum:
+        return None
+    raw = str(value).strip()
+    if not raw.isdigit():
+        raw = str(int(number))
+    try:
+        return formatter(raw)
+    except ValueError:
+        return None
 
 
 def _parse_boolean(value):
@@ -245,8 +254,8 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                 _normalize_cuit(issuer.cuit),
                 _normalize_cuit(client.cuit),
                 invoice.letra.upper(),
-                invoice.punto_venta,
-                invoice.nro_factura,
+                format_point_of_sale(invoice.punto_venta),
+                format_invoice_number(invoice.nro_factura),
             )
             sales_by_key.setdefault(key, []).append(invoice)
 
@@ -261,8 +270,8 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
             key = (
                 _normalize_cuit(supplier.cuit),
                 invoice.letra.upper(),
-                invoice.punto_venta,
-                invoice.nro_factura,
+                format_point_of_sale(invoice.punto_venta),
+                format_invoice_number(invoice.nro_factura),
             )
             purchases_by_key.setdefault(key, []).append(invoice)
 
@@ -295,12 +304,16 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
         letter = str(row.get("letra") or "").strip().upper()
         if len(letter) != 1:
             add_error(sheet, row_number, "Letra", "Ingresá una letra de comprobante.")
-        point_of_sale = _parse_integer(row.get("punto_venta"))
-        invoice_number = _parse_integer(row.get("numero_factura"), minimum=1)
+        point_of_sale = _parse_formatted_number(
+            row.get("punto_venta"), format_point_of_sale
+        )
+        invoice_number = _parse_formatted_number(
+            row.get("numero_factura"), format_invoice_number, minimum=1
+        )
         if point_of_sale is None:
-            add_error(sheet, row_number, "Punto de venta", "Ingresá un número entero igual o mayor a cero.")
+            add_error(sheet, row_number, "Punto de venta", "Ingresá un número de hasta 5 dígitos.")
         if invoice_number is None:
-            add_error(sheet, row_number, "Nro factura", "Ingresá un número entero mayor a cero.")
+            add_error(sheet, row_number, "Nro factura", "Ingresá un número de hasta 8 dígitos mayor a cero.")
         issue_date = _parse_date(row.get("fecha_emision"))
         due_date = _parse_date(row.get("fecha_vencimiento"))
         if issue_date is None:
@@ -363,12 +376,16 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
         letter = str(row.get("letra") or "").strip().upper()
         if len(letter) != 1:
             add_error(sheet, row_number, "Letra", "Ingresá una letra de comprobante.")
-        point_of_sale = _parse_integer(row.get("punto_venta"))
-        invoice_number = _parse_integer(row.get("numero_factura"), minimum=1)
+        point_of_sale = _parse_formatted_number(
+            row.get("punto_venta"), format_point_of_sale
+        )
+        invoice_number = _parse_formatted_number(
+            row.get("numero_factura"), format_invoice_number, minimum=1
+        )
         if point_of_sale is None:
-            add_error(sheet, row_number, "Punto de venta", "Ingresá un número entero igual o mayor a cero.")
+            add_error(sheet, row_number, "Punto de venta", "Ingresá un número de hasta 5 dígitos.")
         if invoice_number is None:
-            add_error(sheet, row_number, "Nro factura", "Ingresá un número entero mayor a cero.")
+            add_error(sheet, row_number, "Nro factura", "Ingresá un número de hasta 8 dígitos mayor a cero.")
         issue_date = _parse_date(row.get("fecha_emision"))
         if issue_date is None:
             add_error(sheet, row_number, "Fecha de emisión", "Ingresá una fecha válida (AAAA-MM-DD).")
@@ -442,19 +459,11 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
         .group_by(models.SalesCollection.factura_venta_id)
         .all()
     } if sales_ids else {}
-    purchases_paid = {
-        invoice_id: Decimal(amount)
-        for invoice_id, amount in db.query(
-            models.PurchasePayment.factura_compra_id,
-            func.coalesce(func.sum(models.PurchasePayment.monto), 0),
-        )
-        .filter(
-            models.PurchasePayment.tenant_id == tenant_id,
-            models.PurchasePayment.factura_compra_id.in_(purchase_ids),
-        )
-        .group_by(models.PurchasePayment.factura_compra_id)
-        .all()
-    } if purchase_ids else {}
+    purchases_paid = get_purchase_paid_totals(
+        db,
+        tenant_id,
+        purchase_ids,
+    ) if purchase_ids else {}
     existing_collection_receipts = {
         (invoice_id, movement.fecha_cobro, Decimal(movement.monto), movement.nro_comprobante)
         for invoice_id, movement in db.query(
@@ -510,15 +519,35 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                 )
                 key_prefix = (_normalize_cuit(supplier.cuit) if supplier else "",)
 
+            invoice_reference_values = (
+                row.get("letra"),
+                row.get("punto_venta"),
+                row.get("numero_factura"),
+            )
+            has_invoice_reference = any(
+                value not in (None, "") for value in invoice_reference_values
+            )
             letter = str(row.get("letra") or "").strip().upper()
-            if len(letter) != 1:
+            point_of_sale = (
+                _parse_formatted_number(
+                    row.get("punto_venta"), format_point_of_sale
+                )
+                if has_invoice_reference
+                else None
+            )
+            invoice_number = (
+                _parse_formatted_number(
+                    row.get("numero_factura"), format_invoice_number, minimum=1
+                )
+                if has_invoice_reference
+                else None
+            )
+            if has_invoice_reference and len(letter) != 1:
                 add_error(sheet, row_number, "Letra", "Ingresá una letra de comprobante.")
-            point_of_sale = _parse_integer(row.get("punto_venta"))
-            invoice_number = _parse_integer(row.get("numero_factura"), minimum=1)
-            if point_of_sale is None:
-                add_error(sheet, row_number, "Punto de venta", "Ingresá un número entero igual o mayor a cero.")
-            if invoice_number is None:
-                add_error(sheet, row_number, "Nro factura", "Ingresá un número entero mayor a cero.")
+            if has_invoice_reference and point_of_sale is None:
+                add_error(sheet, row_number, "Punto de venta", "Ingresá un número de hasta 5 dígitos.")
+            if has_invoice_reference and invoice_number is None:
+                add_error(sheet, row_number, "Nro factura", "Ingresá un número de hasta 8 dígitos mayor a cero.")
             movement_date = _parse_date(row.get("fecha"))
             if movement_date is None:
                 add_error(sheet, row_number, "Fecha", "Ingresá una fecha válida (AAAA-MM-DD).")
@@ -529,8 +558,8 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                 continue
 
             key = (*key_prefix, letter, point_of_sale, invoice_number)
-            matches = invoice_map.get(key, [])
-            if not matches:
+            matches = invoice_map.get(key, []) if has_invoice_reference else []
+            if has_invoice_reference and not matches:
                 invoice_label = "venta" if is_collection else "compra"
                 add_error(
                     sheet,
@@ -539,24 +568,32 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                     f"No se encontró la factura de {invoice_label} indicada.",
                 )
                 continue
-            if len(matches) != 1:
+            if has_invoice_reference and len(matches) != 1:
                 add_error(sheet, row_number, "Nro factura", "La referencia de factura no es única.")
                 continue
 
-            invoice = matches[0]
-            invoice_id = invoice.id
+            invoice = matches[0] if has_invoice_reference else None
+            invoice_id = invoice.id if invoice is not None else None
             if is_collection:
                 existing_amount = (
                     sales_collected.get(invoice_id, Decimal("0.00"))
                     if invoice_id is not None
                     else Decimal("0.00")
                 )
-                previous_amount = existing_amount + imported_collections.get(
-                    invoice,
-                    Decimal("0.00"),
+                previous_amount = (
+                    existing_amount + imported_collections.get(
+                        invoice,
+                        Decimal("0.00"),
+                    )
+                    if invoice is not None
+                    else Decimal("0.00")
                 )
-                balance = Decimal(invoice.monto_total or 0) - previous_amount
-                if amount > balance:
+                balance = (
+                    Decimal(invoice.monto_total or 0) - previous_amount
+                    if invoice is not None
+                    else Decimal("0.00")
+                )
+                if invoice is not None and amount > balance:
                     add_error(
                         sheet,
                         row_number,
@@ -566,7 +603,7 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                     continue
                 receipt = str(row.get("comprobante") or "").strip() or None
                 duplicate_key = (
-                    invoice_id if invoice_id is not None else invoice,
+                    invoice_id if invoice_id is not None else client.id,
                     movement_date,
                     amount,
                     receipt,
@@ -580,14 +617,19 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                 movement = models.SalesCollection(
                     tenant_id=tenant_id,
                     factura_venta_id=invoice_id,
+                    empresa_id=client.id,
                     monto=amount,
                     fecha_cobro=movement_date,
                     metodo_cobro=str(row.get("medio") or "Transferencia").strip() or "Transferencia",
                     nro_comprobante=receipt,
                     notas=str(row.get("notas") or "").strip() or None,
+                    tipo_cobro=(
+                        "cobro_factura" if invoice is not None else "cobro_a_cuenta"
+                    ),
                 )
                 collections_to_create.append((invoice, movement))
-                imported_collections[invoice] = previous_amount + amount
+                if invoice is not None:
+                    imported_collections[invoice] = previous_amount + amount
                 if receipt:
                     seen_collections.add(duplicate_key)
             else:
@@ -596,12 +638,20 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                     if invoice_id is not None
                     else Decimal("0.00")
                 )
-                previous_amount = existing_amount + imported_payments.get(
-                    invoice,
-                    Decimal("0.00"),
+                previous_amount = (
+                    existing_amount + imported_payments.get(
+                        invoice,
+                        Decimal("0.00"),
+                    )
+                    if invoice is not None
+                    else Decimal("0.00")
                 )
-                balance = Decimal(invoice.monto_total or 0) - previous_amount
-                if amount > balance:
+                balance = (
+                    Decimal(invoice.monto_total or 0) - previous_amount
+                    if invoice is not None
+                    else Decimal("0.00")
+                )
+                if invoice is not None and amount > balance:
                     add_error(
                         sheet,
                         row_number,
@@ -611,7 +661,7 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                     continue
                 receipt = str(row.get("comprobante") or "").strip() or None
                 duplicate_key = (
-                    invoice_id if invoice_id is not None else invoice,
+                    invoice_id if invoice_id is not None else supplier.id,
                     movement_date,
                     amount,
                     receipt,
@@ -625,14 +675,30 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                 movement = models.PurchasePayment(
                     tenant_id=tenant_id,
                     factura_compra_id=invoice_id,
+                    empresa_id=supplier.id,
                     monto=amount,
                     fecha_pago=movement_date,
                     metodo_pago=str(row.get("medio") or "Transferencia").strip() or "Transferencia",
                     nro_comprobante=receipt,
                     notas=str(row.get("notas") or "").strip() or None,
+                    referencia_liquidacion=(
+                        str(
+                            row.get("referencia_liquidacion")
+                            or row.get("nro_planilla")
+                            or ""
+                        ).strip()
+                        or None
+                    ),
+                    tipo_pago=(
+                        "pago_planilla"
+                        if row.get("referencia_liquidacion") or row.get("nro_planilla")
+                        else "pago_factura" if invoice is not None
+                        else "pago_a_cuenta"
+                    ),
                 )
                 payments_to_create.append((invoice, movement))
-                imported_payments[invoice] = previous_amount + amount
+                if invoice is not None:
+                    imported_payments[invoice] = previous_amount + amount
                 if receipt:
                     seen_payments.add(duplicate_key)
 
@@ -651,10 +717,10 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
             invoice.numero_interno = f"COMP-{tenant_id}-{invoice.id:06d}"
 
         for invoice, collection in collections_to_create:
-            collection.factura_venta_id = invoice.id
+            collection.factura_venta_id = invoice.id if invoice is not None else None
             db.add(collection)
         for invoice, payment in payments_to_create:
-            payment.factura_compra_id = invoice.id
+            payment.factura_compra_id = invoice.id if invoice is not None else None
             db.add(payment)
 
         for invoice, total in imported_collections.items():

@@ -61,6 +61,7 @@ import {
 import InvoiceNotes from './InvoiceNotes';
 import InvoiceDetailsDialog from './InvoiceDetailsDialog';
 import InvoiceMovementDialog from './InvoiceMovementDialog';
+import AccountMovementsPanel from './AccountMovementsPanel';
 
 const today = new Date().toISOString().slice(0, 10);
 const initialSalesForm = {
@@ -828,6 +829,16 @@ const Invoices = () => {
             </>
           )}
         </Panel>
+      )}
+
+      {tab !== 'notes' && (
+        <AccountMovementsPanel
+          key={tab}
+          direction={tab}
+          companies={companies}
+          purchaseInvoices={adjustedPurchaseInvoices}
+          onChanged={() => (tab === 'sales' ? refreshSales() : refreshPurchases())}
+        />
       )}
 
       {tab !== 'notes' && (
