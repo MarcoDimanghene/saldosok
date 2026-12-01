@@ -1,0 +1,262 @@
+=========================================================
+ SALDOSOK API - GUÍA PARA EL FRONTEND
+ Base URL: http://localhost:8000
+ Docs interactivos: http://localhost:8000/docs
+=========================================================
+
+=========================================================
+ ORDEN DE USO (FLUJO RECOMENDADO)
+=========================================================
+
+1º) POST /tenants/register
+    -> Registro inicial: crea la empresa (tenant) + el
+       primer usuario admin. Es PÚBLICO, no necesita token.
+
+2º) POST /auth/token
+    -> Login con el email/password del usuario recién creado.
+       Devuelve el JWT (access_token).
+
+3º) A PARTIR DE ACÁ: TODAS las llamadas llevan el header:
+       Authorization: Bearer <access_token>
+
+4º) GET /tenants/me
+    -> Trae los datos de la empresa del usuario logueado
+       (incluye el "plan" y así sabés cuántos usuarios puede
+       tener: basico=1, avanzado=3, premium=5).
+
+5º) POST /users/  (cuando el usuario quiera agregar gente)
+    -> Crea usuarios dentro del tenant. Respeta el límite
+       del plan: si lo supera responde 400 con mensaje.
+
+6º) GET /dashboard/summary
+    -> Primer pantalla: todos los indicadores del panel.
+
+=========================================================
+ PLANES Y LÍMITES DE USUARIOS
+=========================================================
+  basico   -> 1 usuario  (solo el admin que se registra)
+  avanzado -> 3 usuarios
+  premium  -> 5 usuarios
+
+  - El plan se elige al registrarse (campo "plan").
+  - Se puede cambiar después con PATCH /tenants/me.
+  - POST /users/ devuelve 400 si el tenant ya llegó al límite.
+
+=========================================================
+ 1. AUTENTICACIÓN  (/auth)
+=========================================================
+POST /auth/token
+  -> Login. Enviar por form-data:
+       username: <email>
+       password: <password>
+  -> Respuesta: { "access_token": "...", "token_type": "bearer" }
+  -> Guardar el access_token y mandarlo como Bearer en todo.
+
+=========================================================
+ 2. TENANTS / EMPRESA PROPIA  (/tenants)
+=========================================================
+POST /tenants/register          [PÚBLICO - sin token]
+  -> Registro: crea empresa + primer admin en una sola llamada.
+  -> JSON:
+  {
+    "cuit": "30123456789",
+    "razon_social": "Mi Empresa SA",
+    "condicion_iva": "Responsable Inscripto",
+    "domicilio": "Av. Corrientes 1234, CABA",
+    "plan": "basico",            // basico | avanzado | premium
+    "nombre": "Admin",
+    "email": "admin@empresa.com",
+    "password": "clave123"
+  }
+  -> Respuesta:
+  {
+    "tenant": { "id": 1, "cuit": "...", "razon_social": "...",
+                "condicion_iva": "...", "domicilio": "...", "plan": "basico" },
+    "user":   { "id": 1, "nombre": "Admin", "email": "admin@empresa.com",
+                "is_active": true, "tenant_id": 1 }
+  }
+  -> Errores 400: CUIT ya registrado / email ya en uso.
+
+GET /tenants/me
+  -> Info de la empresa del usuario logueado (incluye plan).
+
+PATCH /tenants/me
+  -> Editar datos de la empresa. Todos los campos opcionales:
+  { "razon_social": "...", "condicion_iva": "...",
+    "domicilio": "...", "plan": "premium" }
+
+=========================================================
+ 3. USUARIOS  (/users)   [requieren token]
+=========================================================
+POST /users/
+  -> Crear usuario en el tenant. JSON:
+  { "nombre": "Marco", "email": "marco@empresa.com", "password": "123456" }
+  -> OJO: si el plan está al límite responde 400
+     "Tu plan 'basico' permite un máximo de 1 usuario..."
+
+GET /users/
+  -> Lista usuarios del tenant (paginado: ?skip=0&limit=100).
+
+GET /users/me
+  -> Perfil del usuario logueado.
+
+GET /users/{user_id}
+  -> Detalle de un usuario.
+
+PATCH /users/{user_id}
+  -> Editar usuario. JSON opcional:
+  { "nombre": "...", "email": "...", "password": "...", "is_active": true }
+
+DELETE /users/{user_id}
+  -> Eliminar usuario (no se puede borrar el propio).
+
+=========================================================
+ 4. EMPRESAS / CONTACTOS  (/companies)   [requieren token]
+=========================================================
+POST /companies/
+  -> Crear empresa/cliente/proveedor. JSON:
+  {
+    "cuit": "20111111111",
+    "razon_social": "Mercado Central SA",
+    "condicion_iva": "Responsable Inscripto",
+    "es_cliente": true,
+    "es_proveedor": false
+  }
+  -> 400 si ya existe un CUIT en el tenant.
+
+GET /companies/
+  -> Lista (paginado: ?skip=0&limit=100).
+
+GET /companies/cuit/{tax_id}
+  -> Buscar por CUIT exacto.
+
+GET /companies/search?name=...
+  -> Buscar por nombre parcial.
+
+PATCH /companies/{company_id}
+  -> Editar empresa.
+
+DELETE /companies/{company_id}
+  -> Eliminar empresa.
+
+=========================================================
+ 5. DASHBOARD  (/dashboard)   [requieren token]
+=========================================================
+GET /dashboard/summary
+  -> Todos los indicadores del panel en una sola llamada:
+     facturación, saldos, morosidad, etc. (del tenant en sesión).
+
+=========================================================
+ 6. FACTURAS DE VENTA  (/invoices/sales)   [token]
+=========================================================
+POST /invoices/sales
+  -> Crear factura de venta. 400 si el CAE ya existe.
+  -> Notas de crédito/débito exigen "factura_origen_id".
+
+GET /invoices/sales/search-number?digits=...
+  -> Buscar por últimos dígitos del número.
+
+PATCH /invoices/sales/{invoice_id}
+  -> Editar factura.
+
+GET /invoices/sales/list?skip=0&limit=100
+  -> Listar ventas del tenant.
+
+=========================================================
+ 7. FACTURAS DE COMPRA  (/invoices/purchase)   [token]
+=========================================================
+POST /invoices/purchase
+  -> Crear factura de compra. 400 si el CAE ya existe.
+  -> Notas exigen "factura_origen_id".
+
+GET /invoices/purchase/search-number?digits=...
+  -> Buscar por últimos dígitos.
+
+PATCH /invoices/purchase/{invoice_id}
+  -> Editar factura.
+
+GET /invoices/purchase/list?skip=0&limit=100
+  -> Listar compras del tenant.
+
+=========================================================
+ 8. EXTRACCIÓN OCR  (/invoices)   [token]
+=========================================================
+POST /invoices/extract
+  -> Subir factura (PDF o imagen: png, jpg, webp, bmp, tiff).
+  -> Enviar como multipart/form-data, campo "file".
+  -> NO guarda nada: devuelve el borrador (InvoiceDraft)
+     con los campos detectados. El usuario confirma/edita.
+
+=========================================================
+ 9. COBROS (ventas)  (/payments)   [token]
+=========================================================
+POST /payments/collection
+  -> Registrar cobro de una factura de venta (actualiza estado).
+
+GET /payments/collection/invoice/{invoice_id}
+  -> Cobros de una factura.
+
+PUT /payments/collection/{collection_id}
+  -> Modificar cobro (recalcula estado).
+
+DELETE /payments/collection/{collection_id}
+  -> Borrar cobro (recalcula estado).
+
+=========================================================
+ 10. PAGOS (compras)  (/payments)   [token]
+=========================================================
+POST /payments/payment
+  -> Registrar pago de una factura de compra.
+
+GET /payments/payment/invoice/{invoice_id}
+  -> Pagos de una factura.
+
+PUT /payments/payment/{payment_id}
+  -> Modificar pago.
+
+DELETE /payments/payment/{payment_id}
+  -> Borrar pago.
+
+=========================================================
+ OTROS
+=========================================================
+GET /
+  -> Salud: { "message": "SaldosOk API funcionando correctamente" }
+
+=========================================================
+ RESUMEN RÁPIDO
+=========================================================
+POST   /tenants/register                    -> REGISTRO empresa + admin (1º)
+POST   /auth/token                          -> LOGIN, token JWT (2º)
+GET    /tenants/me                          -> mi empresa + plan
+PATCH  /tenants/me                          -> editar empresa / plan
+GET    /dashboard/summary                   -> indicadores panel
+POST   /users/                              -> crear usuario (respeta plan)
+GET    /users/                              -> listar usuarios
+GET    /users/me                            -> mi perfil
+GET    /users/{id}                          -> usuario por ID
+PATCH  /users/{id}                          -> editar usuario
+DELETE /users/{id}                          -> borrar usuario
+POST   /companies/                          -> crear empresa
+GET    /companies/                          -> listar empresas
+GET    /companies/cuit/{tax_id}             -> empresa por CUIT
+GET    /companies/search?name=              -> buscar por nombre
+PATCH  /companies/{id}                      -> editar empresa
+DELETE /companies/{id}                      -> borrar empresa
+POST   /invoices/sales                      -> crear factura venta
+GET    /invoices/sales/search-number        -> buscar por número
+PATCH  /invoices/sales/{id}                 -> editar factura venta
+GET    /invoices/sales/list                 -> listar ventas
+POST   /invoices/purchase                   -> crear factura compra
+GET    /invoices/purchase/search-number     -> buscar por número
+PATCH  /invoices/purchase/{id}              -> editar factura compra
+GET    /invoices/purchase/list              -> listar compras
+POST   /invoices/extract                    -> OCR de factura
+POST   /payments/collection                 -> registrar cobro
+GET    /payments/collection/invoice/{id}    -> cobros de factura
+PUT    /payments/collection/{id}            -> editar cobro
+DELETE /payments/collection/{id}            -> borrar cobro
+POST   /payments/payment                    -> registrar pago
+GET    /payments/payment/invoice/{id}       -> pagos de factura
+PUT    /payments/payment/{id}               -> editar pago
+DELETE /payments/payment/{id}               -> borrar pago

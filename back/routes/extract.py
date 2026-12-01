@@ -3,7 +3,6 @@ import tempfile
 
 import fitz
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from PIL import Image, UnidentifiedImageError
 from sqlalchemy.orm import Session
 
 from back import models
@@ -23,10 +22,9 @@ router = APIRouter(
     tags=["Invoices"],
 )
 
-# Formatos aceptados: PDFs y los formatos de imagen más comunes
-EXTENSIONES_VALIDAS = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}
+# Formato aceptado: PDF con texto embebido
+EXTENSIONES_VALIDAS = {".pdf"}
 MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024
-MAX_IMAGE_PIXELS = 40_000_000
 UPLOAD_CHUNK_SIZE = 1024 * 1024
 
 
@@ -68,20 +66,10 @@ def _store_upload(file: UploadFile, extension: str) -> str:
             os.unlink(tmp_path)
 
 
-def _validate_image(path: str) -> None:
-    with Image.open(path) as image:
-        if image.width * image.height > MAX_IMAGE_PIXELS:
-            raise HTTPException(
-                status_code=413,
-                detail="La imagen supera el límite de 40 megapíxeles.",
-            )
-        image.verify()
-
-
 # ============================================================
 # POST /invoices/extract
-# Sube una factura (PDF o imagen) y devuelve el borrador con
-# los campos ya extraídos (OCR). NO guarda nada: el usuario
+# Sube un PDF con texto embebido y devuelve el borrador. NO guarda
+# nada: el usuario
 # decide si confirma, edita o cancela.
 # ============================================================
 @router.post("/extract", response_model=schemas.InvoiceDraft)
@@ -95,21 +83,21 @@ def extract_invoice(
     if extension not in EXTENSIONES_VALIDAS:
         raise HTTPException(
             status_code=400,
-            detail=f"Formato no soportado '{extension}'. Usá PDF o imagen (png, jpg, webp, bmp, tiff).",
+            detail=f"Formato no soportado '{extension}'. Solo se aceptan archivos PDF con texto.",
         )
 
     # ---------- 2. Guardar temporal y extraer texto ----------
     tmp_path = None
     try:
         tmp_path = _store_upload(file, extension)
-        if extension != ".pdf":
-            _validate_image(tmp_path)
-
-        texto = get_text(tmp_path, pdf=(extension == ".pdf"))
+        texto = get_text(tmp_path)
         if not texto or len(texto.strip()) < 10:
             raise HTTPException(
                 status_code=422,
-                detail="No se pudo leer el archivo: está en blanco o el formato no es reconocible.",
+                detail=(
+                    "No se pudo leer el PDF: está vacío o es escaneado. "
+                    "Esta versión solo admite PDFs con texto embebido."
+                ),
             )
     except DocumentLimitError as error:
         raise HTTPException(
@@ -119,12 +107,7 @@ def extract_invoice(
                 "por página procesada."
             ),
         ) from error
-    except Image.DecompressionBombError as error:
-        raise HTTPException(
-            status_code=413,
-            detail="La imagen supera el límite de procesamiento.",
-        ) from error
-    except (fitz.FileDataError, UnidentifiedImageError, OSError) as error:
+    except (fitz.FileDataError, OSError) as error:
         raise HTTPException(
             status_code=422,
             detail="No se pudo leer el archivo: el contenido no es válido para su formato.",

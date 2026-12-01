@@ -8,7 +8,4 @@ bcrypt==4.0.1
 python-multipart==0.0.32
 psycopg2-binary==2.9.12
 PyMuPDF==1.28.0
-Pillow==12.3.0
-numpy==2.5.1
 pandas==3.0.2
-rapidocr-onnxruntime==1.4.4

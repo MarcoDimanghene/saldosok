@@ -2,19 +2,16 @@ import os
 import tempfile
 import unittest
 from io import BytesIO
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import fitz
 from fastapi import HTTPException, UploadFile
-from PIL import UnidentifiedImageError
 
-from back.routes.extract import _store_upload, _validate_image
+from back.routes.extract import _store_upload, extract_invoice
 from engine.extract import (
     DocumentPageLimitError,
-    DocumentPixelLimitError,
     MAX_PDF_PAGES,
     get_text,
-    ocr_pdf,
 )
 
 
@@ -39,28 +36,14 @@ class UploadLimitTests(unittest.TestCase):
 
         self.assertEqual(error.exception.status_code, 400)
 
-    def test_invalid_image_content_is_rejected(self):
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as image_file:
-            image_file.write(b"not an image")
-            image_path = image_file.name
+    def test_image_upload_is_rejected(self):
+        upload = UploadFile(file=BytesIO(b"image data"), filename="invoice.png")
 
-        try:
-            with self.assertRaises(UnidentifiedImageError):
-                _validate_image(image_path)
-        finally:
-            os.unlink(image_path)
+        with self.assertRaises(HTTPException) as error:
+            extract_invoice(file=upload, db=None, current_user=None)
 
-    def test_image_pixel_limit_is_checked_before_ocr(self):
-        image = MagicMock()
-        image.__enter__.return_value.width = 7000
-        image.__enter__.return_value.height = 7000
-
-        with patch("back.routes.extract.Image.open", return_value=image):
-            with self.assertRaises(HTTPException) as error:
-                _validate_image("unused.png")
-
-        self.assertEqual(error.exception.status_code, 413)
-        image.__enter__.return_value.verify.assert_not_called()
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertIn("PDF", error.exception.detail)
 
     def test_pdf_page_limit_is_checked_before_ocr(self):
         with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as pdf_file:
@@ -77,19 +60,17 @@ class UploadLimitTests(unittest.TestCase):
         finally:
             os.unlink(pdf_path)
 
-    def test_ocr_rejects_oversized_pdf_page_before_rendering(self):
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as pdf_file:
-            pdf_path = pdf_file.name
+    def test_scanned_pdf_is_rejected_with_clear_message(self):
+        with fitz.open() as document:
+            document.new_page()
+            pdf_bytes = document.tobytes()
+        upload = UploadFile(file=BytesIO(pdf_bytes), filename="scanned.pdf")
 
-        try:
-            with fitz.open() as document:
-                document.new_page(width=3000, height=3000)
-                document.save(pdf_path)
+        with self.assertRaises(HTTPException) as error:
+            extract_invoice(file=upload, db=None, current_user=None)
 
-            with self.assertRaises(DocumentPixelLimitError):
-                ocr_pdf(pdf_path)
-        finally:
-            os.unlink(pdf_path)
+        self.assertEqual(error.exception.status_code, 422)
+        self.assertIn("escaneado", error.exception.detail)
 
 
 if __name__ == "__main__":

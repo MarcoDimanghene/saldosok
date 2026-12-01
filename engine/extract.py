@@ -1,27 +1,18 @@
 import re
 import os
 import shutil
-import io
 
 import fitz  # PyMuPDF
-from PIL import Image
-import numpy as np
 
 # ==================================================
 # MOTOR DE EXTRACCIÓN DE FACTURAS
 # ==================================================
 # - PDFs con texto: PyMuPDF (fitz) extrae el texto directo.
-# - PDFs escaneados / imágenes: RapidOCR (OCR onnxruntime, sin binarios externos).
 #
 # Se importa desde el backend (back/routes/extract.py) o se usa como script
 # (python engine/extract.py) para procesar una carpeta de PDFs.
 
-# ------------------------------------------------------------------
-# 1. OCR (RapidOCR, carga perezosa: los modelos se descargan en el 1er uso)
-# ------------------------------------------------------------------
-_ocr_engine = None
 MAX_PDF_PAGES = 20
-MAX_PDF_PAGE_PIXELS = 40_000_000
 
 
 class DocumentLimitError(ValueError):
@@ -32,78 +23,20 @@ class DocumentPageLimitError(DocumentLimitError):
     pass
 
 
-class DocumentPixelLimitError(DocumentLimitError):
-    pass
-
-
-def _get_ocr():
-    """Instancia única de RapidOCR (carga modelos solo la primera vez)."""
-    global _ocr_engine
-    if _ocr_engine is None:
-        from rapidocr_onnxruntime import RapidOCR
-        _ocr_engine = RapidOCR()
-    return _ocr_engine
-
-
-def ocr_image(image_bytes: bytes):
-    """OCR de una imagen (bytes) -> texto plano."""
-    img = Image.open(io.BytesIO(image_bytes))
-    result, _ = _get_ocr()(np.array(img.convert("RGB")))
-    if not result:
-        return ""
-    return "\n".join(line[1] for line in result)
-
-
 def extract_text_pdf(file: str):
     """Extrae el texto de un PDF (capa de texto, sin OCR)."""
     with fitz.open(file) as doc:
         return "".join(page.get_text() for page in doc)
 
 
-def ocr_pdf(file: str):
-    """OCR de un PDF escaneado: renderiza cada página y la lee con RapidOCR."""
+def get_text(file: str):
+    """Extrae el texto embebido de un PDF; no procesa escaneos ni imágenes."""
     with fitz.open(file) as doc:
         if len(doc) > MAX_PDF_PAGES:
             raise DocumentPageLimitError(
                 f"El PDF supera el máximo de {MAX_PDF_PAGES} páginas."
             )
-        texto = ""
-        for page in doc:
-            rendered_pixels = (
-                page.rect.width
-                * page.rect.height
-                * (200 / 72) ** 2
-            )
-            if rendered_pixels > MAX_PDF_PAGE_PIXELS:
-                raise DocumentPixelLimitError(
-                    "Una página del PDF supera el límite de resolución para OCR."
-                )
-            pix = page.get_pixmap(dpi=200)
-            img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            result, _ = _get_ocr()(np.array(img))
-            if result:
-                texto += "\n".join(line[1] for line in result) + "\n"
-        return texto
-
-
-def get_text(file: str, pdf: bool = True):
-    """
-    Punto de entrada: texto de un archivo PDF (o imagen).
-    - PDF: intenta texto; si es escaneado (casi sin texto), pasa a OCR.
-    - Imagen: OCR directo.
-    """
-    if pdf:
-        with fitz.open(file) as doc:
-            if len(doc) > MAX_PDF_PAGES:
-                raise DocumentPageLimitError(
-                    f"El PDF supera el máximo de {MAX_PDF_PAGES} páginas."
-                )
-        texto = extract_text_pdf(file)
-        if len(texto.strip()) < 50:
-            return ocr_pdf(file)
-        return texto
-    with open(file, "rb") as f:
-        return ocr_image(f.read())
+    return extract_text_pdf(file)
 
 
 # ------------------------------------------------------------------
@@ -223,7 +156,7 @@ if __name__ == "__main__":
 
             print(f"\n📄 Procesando archivo {file}...")
 
-            texto = get_text(path, pdf=True)
+            texto = get_text(path)
             data = parse_invoice_data(texto)
 
             print(f"✅ Empresa que emite (CUIT): {data['emisor_cuit']}")

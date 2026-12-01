@@ -1,0 +1,214 @@
+=========================================================
+ SALDOSOK API - ENDPOINTS
+ Base URL: http://localhost:8000
+ Documentación interactiva: http://localhost:8000/docs
+ (Casi todos requieren token Bearer: POST /auth/token)
+=========================================================
+
+---------------------------------------------------------
+ 1. AUTENTICACIÓN  (/auth)
+---------------------------------------------------------
+POST /auth/token
+  -> Inicia sesión y devuelve el token JWT.
+  -> Envía por form-data: username (email) y password.
+  -> Respuesta: { access_token, token_type }
+
+---------------------------------------------------------
+ 2. DASHBOARD  (/dashboard)
+---------------------------------------------------------
+GET /dashboard/summary
+  -> Devuelve todos los indicadores del panel en una sola
+     llamada (facturación, saldos, etc. del tenant en sesión).
+
+---------------------------------------------------------
+ 3. EMPRESAS  (/companies)
+---------------------------------------------------------
+POST /companies/
+  -> Crea una empresa. Verifica duplicidad por CUIT dentro
+     del tenant. Recibe los datos de la empresa en JSON.
+
+GET /companies/
+  -> Lista las empresas del tenant (paginado: skip, limit).
+
+GET /companies/cuit/{tax_id}
+  -> Busca una empresa por CUIT exacto (ej: 20123456789).
+
+GET /companies/search?name=...
+  -> Busca empresas por nombre (búsqueda parcial, ilike).
+
+PATCH /companies/{company_id}
+  -> Actualiza los datos de una empresa por su ID.
+
+DELETE /companies/{company_id}
+  -> Elimina una empresa por su ID.
+
+---------------------------------------------------------
+ 4. USUARIOS  (/users)
+---------------------------------------------------------
+POST /users/
+  -> Crea un usuario dentro del tenant activo.
+  -> Recibe email, password, etc. en JSON.
+
+GET /users/
+  -> Lista los usuarios del tenant (paginado: skip, limit).
+
+GET /users/me
+  -> Perfil del usuario autenticado actualmente.
+
+GET /users/{user_id}
+  -> Detalle de un usuario específico del tenant.
+
+PATCH /users/{user_id}
+  -> Actualiza un usuario (nombre, password, etc.).
+
+DELETE /users/{user_id}
+  -> Elimina un usuario (no se puede eliminar el propio).
+
+---------------------------------------------------------
+  5. TENANTS / ORGANIZACIONES  (/tenants)
+---------------------------------------------------------
+POST /tenants/register           (PÚBLICO)
+  -> Crea una nueva organización (tenant) + su primer
+     usuario admin en una sola llamada (registro).
+  -> Recibe datos del tenant + nombre/email/password del
+     admin. El tenant se crea con un plan (basico, avanzado
+     o premium) que define cuántos usuarios puede tener.
+
+POST /tenants/            (Solo SuperAdmin)
+  -> Crea una nueva organización (empresa dueña de datos).
+
+GET /tenants/             (Solo SuperAdmin)
+  -> Lista global de todas las organizaciones.
+
+GET /tenants/me
+  -> Info de la empresa a la que pertenece el usuario logueado.
+
+PATCH /tenants/me
+  -> Actualiza los datos descriptivos de la propia empresa
+     (también permite cambiar el plan).
+
+PLANES Y LÍMITES DE USUARIOS:
+  -> basico   = 1 usuario
+  -> avanzado = 3 usuarios
+  -> premium  = 5 usuarios
+  -> POST /users/ valida el límite del plan del tenant.
+
+---------------------------------------------------------
+ 6. FACTURAS DE VENTA  (/invoices/sales)
+---------------------------------------------------------
+POST /invoices/sales
+  -> Crea una factura de venta. Verifica duplicidad por CAE.
+  -> Si es nota de crédito/débito, exige factura_origen_id.
+
+GET /invoices/sales/search-number?digits=...
+  -> Busca facturas por últimos dígitos del número.
+
+PATCH /invoices/sales/{invoice_id}
+  -> Edita una factura de venta por su ID.
+
+GET /invoices/sales/list?skip=0&limit=100
+  -> Lista las facturas de venta del tenant.
+
+---------------------------------------------------------
+ 7. FACTURAS DE COMPRA  (/invoices/purchase)
+---------------------------------------------------------
+POST /invoices/purchase
+  -> Crea una factura de compra. Verifica duplicidad por CAE.
+  -> Si es nota de crédito/débito, exige factura_origen_id.
+
+GET /invoices/purchase/search-number?digits=...
+  -> Busca facturas de compra por últimos dígitos.
+
+PATCH /invoices/purchase/{invoice_id}
+  -> Edita una factura de compra por su ID.
+
+GET /invoices/purchase/list?skip=0&limit=100
+  -> Lista las facturas de compra del tenant.
+
+---------------------------------------------------------
+ 8. EXTRACCIÓN OCR  (/invoices)
+---------------------------------------------------------
+POST /invoices/extract
+  -> Sube una factura (PDF o imagen: png, jpg, webp, bmp,
+     tiff) como multipart/form-data (campo "file").
+  -> Extrae los datos con OCR y devuelve un borrador
+     (InvoiceDraft) con los campos detectados.
+  -> NO guarda nada: el usuario confirma, edita o cancela.
+
+---------------------------------------------------------
+ 9. COBROS (ventas)  (/payments)
+---------------------------------------------------------
+POST /payments/collection
+  -> Registra un cobro de una factura de venta y actualiza
+     su estado (status).
+
+GET /payments/collection/invoice/{invoice_id}
+  -> Lista los cobros aplicados a una factura de venta.
+
+PUT /payments/collection/{collection_id}
+  -> Modifica un cobro y recalcula el estado de la factura.
+
+DELETE /payments/collection/{collection_id}
+  -> Elimina un cobro y recalcula el estado de la factura.
+
+---------------------------------------------------------
+ 10. PAGOS (compras)  (/payments)
+---------------------------------------------------------
+POST /payments/payment
+  -> Registra un pago de una factura de compra y actualiza
+     su estado (status).
+
+GET /payments/payment/invoice/{invoice_id}
+  -> Lista los pagos aplicados a una factura de compra.
+
+PUT /payments/payment/{payment_id}
+  -> Modifica un pago y recalcula el estado de la factura.
+
+DELETE /payments/payment/{payment_id}
+  -> Elimina un pago y recalcula el estado de la factura.
+
+---------------------------------------------------------
+ OTROS
+---------------------------------------------------------
+GET /
+  -> Salud: { "message": "SaldosOk API funcionando correctamente" }
+
+=========================================================
+ RESUMEN RÁPIDO
+=========================================================
+POST   /auth/token                       -> login, token JWT
+GET    /dashboard/summary                -> indicadores panel
+POST   /companies/                       -> crear empresa
+GET    /companies/                       -> listar empresas
+GET    /companies/cuit/{tax_id}          -> empresa por CUIT
+GET    /companies/search?name=           -> buscar por nombre
+PATCH  /companies/{company_id}           -> editar empresa
+DELETE /companies/{company_id}           -> borrar empresa
+POST   /users/                           -> crear usuario
+GET    /users/                           -> listar usuarios
+GET    /users/me                         -> mi perfil
+GET    /users/{user_id}                  -> usuario por ID
+PATCH  /users/{user_id}                  -> editar usuario
+DELETE /users/{user_id}                  -> borrar usuario
+POST   /tenants/register           -> registro: tenant + admin
+POST   /tenants/          (superadmin)   -> crear organización
+GET    /tenants/          (superadmin)   -> listar organizaciones
+GET    /tenants/me                       -> mi organización
+PATCH  /tenants/me                       -> editar organización/plan
+POST   /invoices/sales                   -> crear factura venta
+GET    /invoices/sales/search-number     -> buscar por número
+PATCH  /invoices/sales/{invoice_id}      -> editar factura venta
+GET    /invoices/sales/list              -> listar ventas
+POST   /invoices/purchase                -> crear factura compra
+GET    /invoices/purchase/search-number  -> buscar por número
+PATCH  /invoices/purchase/{invoice_id}   -> editar factura compra
+GET    /invoices/purchase/list           -> listar compras
+POST   /invoices/extract                 -> OCR de factura
+POST   /payments/collection              -> registrar cobro
+GET    /payments/collection/invoice/{id} -> cobros de factura
+PUT    /payments/collection/{id}         -> editar cobro
+DELETE /payments/collection/{id}         -> borrar cobro
+POST   /payments/payment                 -> registrar pago
+GET    /payments/payment/invoice/{id}    -> pagos de factura
+PUT    /payments/payment/{id}            -> editar pago
+DELETE /payments/payment/{id}            -> borrar pago
