@@ -61,6 +61,7 @@ import {
 import InvoiceNotes from './InvoiceNotes';
 import InvoiceDetailsDialog from './InvoiceDetailsDialog';
 import InvoiceMovementDialog from './InvoiceMovementDialog';
+import PaymentRequestDialog from './PaymentRequestDialog';
 import AccountMovementsPanel from './AccountMovementsPanel';
 
 const today = new Date().toISOString().slice(0, 10);
@@ -152,6 +153,7 @@ const Invoices = () => {
   const [formalizing, setFormalizing] = useState(null);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [movementDialog, setMovementDialog] = useState(null);
+  const [paymentRequestInvoice, setPaymentRequestInvoice] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState(null);
   const [invoiceFilters, setInvoiceFilters] = useState(initialInvoiceFilters);
@@ -407,9 +409,21 @@ const Invoices = () => {
 
   const closeInvoiceDetails = useCallback(() => setSelectedInvoice(null), []);
   const closeMovementDialog = useCallback(() => setMovementDialog(null), []);
+  const closePaymentRequest = useCallback(
+    () => setPaymentRequestInvoice(null),
+    [],
+  );
   const refreshInvoiceData = useCallback(async (direction) => {
     await (direction === 'sales' ? refreshSales() : refreshPurchases());
   }, [refreshPurchases, refreshSales]);
+  const handlePaymentRequestCreated = useCallback(async () => {
+    setPaymentRequestInvoice(null);
+    setMessage({
+      error: false,
+      text: 'La solicitud de pago se envió a Tesorería.',
+    });
+    await refreshPurchases();
+  }, [refreshPurchases]);
   const handleMovementCreated = useCallback(async (direction) => {
     setMovementDialog(null);
     setMessage({
@@ -1149,6 +1163,27 @@ const Invoices = () => {
                         >
                           {isAdjustmentNote(invoice) ? 'Nota aplicada' : 'Registrar pago'}
                         </Button>
+                        {isPurchaseUser
+                          && !isAdjustmentNote(invoice)
+                          && invoice.proveedor_id
+                          && Number(
+                            invoice.saldo_pendiente
+                            ?? remainingBalance(
+                              invoice.monto_ajustado ?? invoice.monto_total,
+                              invoice.monto_pagado,
+                            ),
+                          ) > 0 && (
+                            <Button
+                              type="button"
+                              $variant="secondary"
+                              onClick={() => {
+                                setMessage(null);
+                                setPaymentRequestInvoice(invoice);
+                              }}
+                            >
+                              Solicitar pago
+                            </Button>
+                          )}
                         {!invoice.factura_recibida && (
                           <Button type="button" $variant="secondary" onClick={() => {
                             setFormalizing(formalizing?.id === invoice.id ? null : invoice);
@@ -1200,6 +1235,23 @@ const Invoices = () => {
           purchaseInvoices={adjustedPurchaseInvoices}
           onClose={closeInvoiceDetails}
           onUpdated={refreshInvoiceData}
+        />
+      )}
+      {paymentRequestInvoice && (
+        <PaymentRequestDialog
+          invoice={paymentRequestInvoice}
+          outstandingAmount={Number(
+            paymentRequestInvoice.saldo_pendiente
+            ?? remainingBalance(
+              paymentRequestInvoice.monto_ajustado ?? paymentRequestInvoice.monto_total,
+              paymentRequestInvoice.monto_pagado,
+            ),
+          )}
+          supplierName={
+            companyNames.get(paymentRequestInvoice.proveedor_id) || 'Prestador'
+          }
+          onClose={closePaymentRequest}
+          onCreated={handlePaymentRequestCreated}
         />
       )}
       {movementDialog && (

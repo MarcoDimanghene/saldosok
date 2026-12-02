@@ -478,6 +478,9 @@ const InvoiceDetailsDialog = ({
         <PaymentRequestDialog
           invoice={invoice}
           outstandingAmount={outstandingAmount}
+          supplierName={
+            companyNames.get(invoice.proveedor_id) || 'Proveedor no encontrado'
+          }
           onClose={closePaymentRequest}
           onCreated={handlePaymentRequestCreated}
         />

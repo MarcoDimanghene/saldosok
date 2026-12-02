@@ -30,6 +30,7 @@ const currency = new Intl.NumberFormat('es-AR', {
 const PaymentRequestDialog = ({
   invoice,
   outstandingAmount,
+  supplierName,
   onClose,
   onCreated,
 }) => {
@@ -40,8 +41,9 @@ const PaymentRequestDialog = ({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
   const hasInvoice = Boolean(invoice.factura_recibida);
-  const invoiceLabel = invoice.numero_interno
-    || `${invoice.letra || '—'} ${invoice.punto_venta ?? '—'}-${invoice.nro_factura ?? '—'}`;
+  const invoiceLabel = hasInvoice
+    ? `${invoice.letra || '—'} ${invoice.punto_venta ?? '—'}-${invoice.nro_factura ?? '—'}`
+    : invoice.numero_interno || `Compra ${invoice.id}`;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -106,6 +108,10 @@ const PaymentRequestDialog = ({
         </SectionHeading>
 
         <InvoiceDetailGrid>
+          <InvoiceDetailItem>
+            <span>Prestador</span>
+            <strong>{supplierName}</strong>
+          </InvoiceDetailItem>
           <InvoiceDetailItem>
             <span>Factura</span>
             <strong>{invoiceLabel}</strong>
