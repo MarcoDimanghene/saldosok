@@ -129,6 +129,7 @@ const Invoices = () => {
   const hasFullAccess = Boolean(user?.is_tenant_admin || user?.perfil === 'analista');
   const isSalesUser = !hasFullAccess && user?.perfil === 'venta';
   const isPurchaseUser = !hasFullAccess && user?.perfil === 'compra';
+  const canRequestPayment = isPurchaseUser || hasFullAccess;
   const {
     items: companies,
     status: companiesStatus,
@@ -1163,7 +1164,7 @@ const Invoices = () => {
                         >
                           {isAdjustmentNote(invoice) ? 'Nota aplicada' : 'Registrar pago'}
                         </Button>
-                        {isPurchaseUser
+                        {canRequestPayment
                           && !isAdjustmentNote(invoice)
                           && invoice.proveedor_id
                           && Number(
