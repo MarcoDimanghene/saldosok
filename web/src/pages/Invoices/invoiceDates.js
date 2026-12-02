@@ -70,10 +70,8 @@ function argentinaNationalHolidays(year) {
   return new Set(holidays);
 }
 
-function isBusinessDay(timestamp) {
-  const weekday = new Date(timestamp).getUTCDay();
-  if (weekday === 0 || weekday === 6) return false;
-  return !argentinaNationalHolidays(new Date(timestamp).getUTCFullYear()).has(timestamp);
+function isHoliday(timestamp) {
+  return argentinaNationalHolidays(new Date(timestamp).getUTCFullYear()).has(timestamp);
 }
 
 export function companyTermDays(company, field) {
@@ -89,10 +87,10 @@ export function addDaysToDate(dateValue, daysValue) {
   if (!Number.isInteger(days) || days < 0) return '';
 
   let dueDate = timestamp;
-  let businessDaysAdded = 0;
-  while (businessDaysAdded < days) {
+  let daysAdded = 0;
+  while (daysAdded < days) {
     dueDate += 86_400_000;
-    if (isBusinessDay(dueDate)) businessDaysAdded += 1;
+    if (!isHoliday(dueDate)) daysAdded += 1;
   }
   return new Date(dueDate).toISOString().slice(0, 10);
 }

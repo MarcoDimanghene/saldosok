@@ -8,13 +8,13 @@ import {
   formatInvoiceDate,
 } from '../src/pages/Invoices/invoiceDates.js';
 
-test('adds business days while skipping weekends and Argentine national holidays', () => {
-  assert.equal(addDaysToDate('2026-12-24', 1), '2026-12-28');
-  assert.equal(addDaysToDate('2026-04-01', 1), '2026-04-06');
-  assert.equal(addDaysToDate('2026-06-12', 1), '2026-06-16');
-  assert.equal(addDaysToDate('2026-11-12', 30), '2026-12-29');
-  assert.equal(addDaysToDate('2026-11-12', 45), '2027-01-20');
-  assert.equal(addDaysToDate('2026-12-20', '15'), '2027-01-12');
+test('adds calendar days while skipping only Argentine national holidays', () => {
+  assert.equal(addDaysToDate('2026-12-24', 1), '2026-12-26');
+  assert.equal(addDaysToDate('2026-04-01', 1), '2026-04-04');
+  assert.equal(addDaysToDate('2026-06-14', 1), '2026-06-16');
+  assert.equal(addDaysToDate('2026-11-12', 30), '2026-12-14');
+  assert.equal(addDaysToDate('2026-11-12', 45), '2026-12-30');
+  assert.equal(addDaysToDate('2026-12-20', '15'), '2027-01-06');
   assert.equal(addDaysToDate('2026-12-24', 0), '2026-12-24');
   assert.equal(addDaysToDate('2024-02-28', 1), '2024-02-29');
   assert.equal(addDaysToDate('2026-11-12', ''), '');
@@ -33,9 +33,9 @@ test('uses the company collection or payment term as the default', () => {
   const paymentDays = companyTermDays(company, 'dias_pago');
 
   assert.equal(collectionDays, 15);
-  assert.equal(addDaysToDate('2026-11-12', collectionDays), '2026-12-04');
+  assert.equal(addDaysToDate('2026-11-12', collectionDays), '2026-11-28');
   assert.equal(paymentDays, 45);
-  assert.equal(addDaysToDate('2026-11-12', paymentDays), '2027-01-20');
+  assert.equal(addDaysToDate('2026-11-12', paymentDays), '2026-12-30');
   assert.equal(companyTermDays({ dias_credito: 30 }, 'dias_pago'), 30);
   assert.equal(companyTermDays({ dias_pago: -1 }, 'dias_pago'), 0);
 });
