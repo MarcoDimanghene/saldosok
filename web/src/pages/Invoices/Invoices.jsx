@@ -631,12 +631,15 @@ const Invoices = () => {
                   />
                 </FormField>
                 <FormField>
-                  <label htmlFor="sales-due-date">Fecha estimada de cobro (automática)</label>
+                  <label htmlFor="sales-due-date">Fecha estimada de cobro</label>
                   <FormInput
                     id="sales-due-date"
                     type="date"
                     value={salesForm.estimated_payment_date}
-                    readOnly
+                    onChange={(event) => setSalesForm({
+                      ...salesForm,
+                      estimated_payment_date: event.target.value,
+                    })}
                     required
                   />
                 </FormField>
@@ -737,12 +740,15 @@ const Invoices = () => {
                       />
                     </FormField>
                     <FormField>
-                      <label htmlFor="purchase-due-date">Vencimiento estimado (automático)</label>
+                      <label htmlFor="purchase-due-date">Vencimiento estimado</label>
                       <FormInput
                         id="purchase-due-date"
                         type="date"
                         value={purchaseForm.due_date}
-                        readOnly
+                        onChange={(event) => setPurchaseForm({
+                          ...purchaseForm,
+                          due_date: event.target.value,
+                        })}
                       />
                     </FormField>
                   </FormGrid>
@@ -842,12 +848,15 @@ const Invoices = () => {
                       />
                     </FormField>
                     <FormField>
-                      <label htmlFor="formal-purchase-due-date">Vencimiento estimado (automático)</label>
+                      <label htmlFor="formal-purchase-due-date">Vencimiento estimado</label>
                       <FormInput
                         id="formal-purchase-due-date"
                         type="date"
                         value={formalPurchaseForm.due_date}
-                        readOnly
+                        onChange={(event) => setFormalPurchaseForm({
+                          ...formalPurchaseForm,
+                          due_date: event.target.value,
+                        })}
                       />
                     </FormField>
                     <FormField>
