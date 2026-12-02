@@ -1,10 +1,11 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  TbArrowDownLeft,
+  TbArrowUpRight,
   TbBuilding,
   TbBuildingBank,
   TbCash,
   TbChartLine,
-  TbFileInvoice,
   TbFileSpreadsheet,
   TbLayoutDashboard,
   TbLogout,
@@ -43,6 +44,16 @@ const Sidebar = () => {
   const hasFullAccess = isTenantAdmin || user?.perfil === 'analista';
   const isSales = !hasFullAccess && user?.perfil === 'venta';
   const isPurchase = !hasFullAccess && user?.perfil === 'compra';
+  const requestedInvoiceTab = new URLSearchParams(location.search).get('tab');
+  const defaultInvoiceTab = isPurchase ? 'purchases' : 'sales';
+  const activeInvoiceTab = (
+    ['sales', 'purchases'].includes(requestedInvoiceTab)
+    && !(isSales && requestedInvoiceTab === 'purchases')
+    && !(isPurchase && requestedInvoiceTab === 'sales')
+  ) ? requestedInvoiceTab : defaultInvoiceTab;
+  const isInvoiceTabActive = (tab) => (
+    location.pathname === '/invoices' && activeInvoiceTab === tab
+  );
 
   return (
     <SidebarContainer aria-label="Navegación principal">
@@ -69,28 +80,30 @@ const Sidebar = () => {
               <NavLabel>Inicio</NavLabel>
             </NavItem>
           )}
-          <NavItem
-            as={Link}
-            to="/companies"
-            $active={isActive('/companies')}
-            aria-current={isActive('/companies') ? 'page' : undefined}
-            title={isSales ? 'Clientes' : isPurchase ? 'Proveedores' : 'Empresas'}
-          >
-            <TbBuilding aria-hidden="true" />
-            <NavLabel>{isSales ? 'Clientes' : isPurchase ? 'Proveedores' : 'Empresas'}</NavLabel>
-          </NavItem>
-          <NavItem
-            as={Link}
-            to="/invoices"
-            $active={isActive('/invoices')}
-            aria-current={isActive('/invoices') ? 'page' : undefined}
-            title={isSales ? 'Ventas y cobros' : isPurchase ? 'Compras y pagos' : 'Ventas y compras'}
-          >
-            <TbFileInvoice aria-hidden="true" />
-            <NavLabel>
-              {isSales ? 'Ventas y cobros' : isPurchase ? 'Compras y pagos' : 'Ventas y compras'}
-            </NavLabel>
-          </NavItem>
+          {!isPurchase && (
+            <NavItem
+              as={Link}
+              to="/invoices?tab=sales"
+              $active={isInvoiceTabActive('sales')}
+              aria-current={isInvoiceTabActive('sales') ? 'page' : undefined}
+              title="Ventas"
+            >
+              <TbArrowUpRight aria-hidden="true" />
+              <NavLabel>Ventas</NavLabel>
+            </NavItem>
+          )}
+          {!isSales && (
+            <NavItem
+              as={Link}
+              to="/invoices?tab=purchases"
+              $active={isInvoiceTabActive('purchases')}
+              aria-current={isInvoiceTabActive('purchases') ? 'page' : undefined}
+              title="Compras"
+            >
+              <TbArrowDownLeft aria-hidden="true" />
+              <NavLabel>Compras</NavLabel>
+            </NavItem>
+          )}
           {(hasFullAccess || isPurchase) && (
             <NavItem
               as={Link}
@@ -125,28 +138,40 @@ const Sidebar = () => {
                 <TbReportAnalytics aria-hidden="true" />
                 <NavLabel>Informes</NavLabel>
               </NavItem>
-              <NavItem
-                as={Link}
-                to="/imports"
-                $active={isActive('/imports')}
-                aria-current={isActive('/imports') ? 'page' : undefined}
-                title="Importar Excel"
-              >
-                <TbFileSpreadsheet aria-hidden="true" />
-                <NavLabel>Importar Excel</NavLabel>
-              </NavItem>
             </>
           )}
+          <NavItem
+            as={Link}
+            to="/companies"
+            $active={isActive('/companies')}
+            aria-current={isActive('/companies') ? 'page' : undefined}
+            title={isSales ? 'Clientes' : isPurchase ? 'Proveedores' : 'Empresas'}
+          >
+            <TbBuilding aria-hidden="true" />
+            <NavLabel>{isSales ? 'Clientes' : isPurchase ? 'Proveedores' : 'Empresas'}</NavLabel>
+          </NavItem>
           {hasFullAccess && (
             <NavItem
               as={Link}
               to={isTenantAdmin ? '/users' : '/users/audit'}
               $active={isActive('/users')}
               aria-current={isActive('/users') ? 'page' : undefined}
-              title={isTenantAdmin ? 'Usuarios y auditoría' : 'Auditoría'}
+              title="Usuario"
             >
               <TbUsers aria-hidden="true" />
-              <NavLabel>{isTenantAdmin ? 'Usuarios' : 'Auditoría'}</NavLabel>
+              <NavLabel>Usuario</NavLabel>
+            </NavItem>
+          )}
+          {hasFullAccess && (
+            <NavItem
+              as={Link}
+              to="/imports"
+              $active={isActive('/imports')}
+              aria-current={isActive('/imports') ? 'page' : undefined}
+              title="Importar Excel"
+            >
+              <TbFileSpreadsheet aria-hidden="true" />
+              <NavLabel>Importar Excel</NavLabel>
             </NavItem>
           )}
           {hasFullAccess && (

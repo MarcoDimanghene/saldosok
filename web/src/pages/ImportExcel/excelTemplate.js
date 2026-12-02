@@ -106,7 +106,7 @@ export const downloadFinanceTemplate = async () => {
     ['La hoja Empresas crea registros nuevos; un CUIT/CUIL existente se acepta si ya es emisor o si la fila lo marca como emisor. En ese caso solo se agrega el rol emisor; los datos existentes no se modifican.'],
     ['Podés incluir varias razones sociales emisoras. En Ventas, seleccioná cada una con su CUIT en la columna CUIT emisor. El perfil de organización es independiente.'],
     ['Las compras que se importan deben tener factura formal. Para registrar un cobro o pago a cuenta, dejá vacíos Letra, Punto de venta y Nro factura; indicá igualmente el CUIT del cliente/prestador.'],
-    ['En Pagos, podés indicar el Nro de planilla o referencia de liquidación. Los pagos a cuenta pueden imputarse a facturas posteriormente desde Compras.'],
+    ['En Pagos, podés indicar el Nro de planilla o referencia de liquidación (hasta 100 caracteres). Los pagos a cuenta pueden imputarse a facturas posteriormente desde Compras.'],
     ['Las facturas deben estar en la hoja correspondiente o ya existir en Saldo Ok. Las empresas incluidas en esta planilla pueden usarse en las facturas del mismo archivo.'],
     ['Usá fechas de Excel o el formato AAAA-MM-DD. Los importes deben ser positivos, con hasta dos decimales. No incluyas fórmulas.'],
     ['La importación es integral: si hay una fila inválida o una factura duplicada, no se guarda ningún dato. Corregí los errores y volvé a importar.'],

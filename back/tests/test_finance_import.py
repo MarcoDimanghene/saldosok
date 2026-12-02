@@ -360,6 +360,27 @@ class FinanceImportTests(unittest.TestCase):
         self.assertEqual(stored_payment.referencia_liquidacion, "REND-2026-05")
         self.assertEqual(stored_payment.tipo_pago, "pago_planilla")
 
+    def test_payment_planilla_reference_cannot_exceed_database_column_length(self):
+        result = import_finance_rows(
+            self.session,
+            self.tenant.id,
+            self._payload(payments=[
+                self._payment(
+                    letra="",
+                    punto_venta="",
+                    numero_factura="",
+                    referencia_liquidacion="X" * 101,
+                ),
+            ]),
+        )
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(
+            result["errors"][0]["field"],
+            "Nro planilla / referencia de liquidación",
+        )
+        self.assertEqual(self.session.query(models.PurchasePayment).count(), 0)
+
     def test_settlements_accumulate_against_existing_paid_balance(self):
         invoice = models.PurchaseInvoice(
             tenant_id=self.tenant.id,

@@ -7,7 +7,7 @@ import {
   TbFileInvoice,
   TbPlus,
 } from 'react-icons/tb';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hook/useAuth';
 import {
   Button,
@@ -130,6 +130,14 @@ const Invoices = () => {
   const isSalesUser = !hasFullAccess && user?.perfil === 'venta';
   const isPurchaseUser = !hasFullAccess && user?.perfil === 'compra';
   const canRequestPayment = isPurchaseUser || hasFullAccess;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const defaultTab = isPurchaseUser ? 'purchases' : 'sales';
+  const tab = requestedTab === 'notes'
+    || (requestedTab === 'sales' && !isPurchaseUser)
+    || (requestedTab === 'purchases' && !isSalesUser)
+    ? requestedTab
+    : defaultTab;
   const {
     items: companies,
     status: companiesStatus,
@@ -143,7 +151,6 @@ const Invoices = () => {
     salesError,
     purchasesError,
   } = useSelector((state) => state.invoices);
-  const [tab, setTab] = useState(isPurchaseUser ? 'purchases' : 'sales');
   const [salesForm, setSalesForm] = useState(initialSalesForm);
   const [purchaseForm, setPurchaseForm] = useState(initialPurchaseForm);
   const [formalPurchaseForm, setFormalPurchaseForm] = useState(initialFormalPurchaseForm);
@@ -402,7 +409,7 @@ const Invoices = () => {
   };
 
   const selectTab = (nextTab) => {
-    setTab(nextTab);
+    setSearchParams({ tab: nextTab });
     setSelectedInvoice(null);
     setMovementDialog(null);
     setFormalizing(null);
@@ -438,14 +445,26 @@ const Invoices = () => {
     <>
       <PageHeader>
         <h1>
-          {isSalesUser ? 'Ventas y cobros' : isPurchaseUser ? 'Compras y pagos' : 'Ventas, compras y notas'}
+          {isSalesUser
+            ? 'Ventas y cobros'
+            : isPurchaseUser
+              ? 'Compras y pagos'
+              : tab === 'sales'
+                ? 'Ventas'
+                : tab === 'purchases'
+                  ? 'Compras'
+                  : 'Notas'}
         </h1>
         <p>
           {isSalesUser
             ? 'Gestiona facturas de venta, clientes, notas de crédito y cobros.'
             : isPurchaseUser
               ? 'Gestiona facturas de compra, proveedores, notas de crédito y pagos.'
-              : 'Registra facturas, notas de crédito y débito, compras pendientes y movimientos de cobro y pago. Usa el botón del ojo para abrir el detalle de una factura.'}
+              : tab === 'sales'
+                ? 'Gestiona facturas de venta, clientes, notas de crédito y cobros.'
+                : tab === 'purchases'
+                  ? 'Gestiona facturas de compra, proveedores, notas de crédito y pagos.'
+                  : 'Registra notas de crédito y débito de ventas y compras.'}
         </p>
       </PageHeader>
 

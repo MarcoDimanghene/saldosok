@@ -554,6 +554,20 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
             amount = _parse_amount(row.get("importe"))
             if amount is None:
                 add_error(sheet, row_number, "Importe", "Ingresá un importe positivo con hasta dos decimales.")
+            reference_liquidation = None
+            if not is_collection:
+                reference_liquidation = str(
+                    row.get("referencia_liquidacion")
+                    or row.get("nro_planilla")
+                    or ""
+                ).strip() or None
+                if reference_liquidation and len(reference_liquidation) > 100:
+                    add_error(
+                        sheet,
+                        row_number,
+                        "Nro planilla / referencia de liquidación",
+                        "No puede superar los 100 caracteres.",
+                    )
             if len(errors) != error_count:
                 continue
 
@@ -681,17 +695,10 @@ def import_finance_rows(db: Session, tenant_id: int, payload) -> dict:
                     metodo_pago=str(row.get("medio") or "Transferencia").strip() or "Transferencia",
                     nro_comprobante=receipt,
                     notas=str(row.get("notas") or "").strip() or None,
-                    referencia_liquidacion=(
-                        str(
-                            row.get("referencia_liquidacion")
-                            or row.get("nro_planilla")
-                            or ""
-                        ).strip()
-                        or None
-                    ),
+                    referencia_liquidacion=reference_liquidation,
                     tipo_pago=(
                         "pago_planilla"
-                        if row.get("referencia_liquidacion") or row.get("nro_planilla")
+                        if reference_liquidation
                         else "pago_factura" if invoice is not None
                         else "pago_a_cuenta"
                     ),
