@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '../../component/ui/UIComponents';
 import { INVOICE_TYPE_LABELS } from '../../config/appConfig';
 import {
@@ -8,6 +8,7 @@ import {
 import { formatInvoiceDate } from './invoiceDates';
 import InvoiceMovementEditor from './InvoiceMovementEditor';
 import InvoiceNotes from './InvoiceNotes';
+import PaymentRequestDialog from './PaymentRequestDialog';
 import { useAuth } from '../../hook/useAuth';
 import {
   EmptyState,
@@ -54,7 +55,10 @@ const InvoiceDetailsDialog = ({
   const [recipientId, setRecipientId] = useState(String(invoice.receptor_id || ''));
   const [recipientError, setRecipientError] = useState(null);
   const [recipientSaving, setRecipientSaving] = useState(false);
+  const [isPaymentRequestOpen, setIsPaymentRequestOpen] = useState(false);
+  const [paymentRequestMessage, setPaymentRequestMessage] = useState(null);
   const isSales = direction === 'sales';
+  const isPurchaseUser = !hasFullAccess && user?.perfil === 'compra';
   const isFormalPurchase = isSales || invoice.factura_recibida;
   const invoiceType = INVOICE_TYPE_LABELS[invoice.tipo_comprobante] || 'Factura';
   const title = invoice.factura_recibida === false
@@ -153,13 +157,27 @@ const InvoiceDetailsDialog = ({
     }
   };
 
+  const closePaymentRequest = useCallback(
+    () => setIsPaymentRequestOpen(false),
+    [],
+  );
+  const handlePaymentRequestCreated = useCallback(async () => {
+    await onUpdated('purchases');
+    setIsPaymentRequestOpen(false);
+    setPaymentRequestMessage({
+      error: false,
+      text: 'La solicitud de pago quedó pendiente para Tesorería.',
+    });
+  }, [onUpdated]);
+
   return (
-    <InvoiceDialog
-      ref={dialogRef}
-      closedby="closerequest"
-      aria-labelledby="invoice-details-title"
-    >
-      <InvoiceDialogContent>
+    <>
+      <InvoiceDialog
+        ref={dialogRef}
+        closedby="closerequest"
+        aria-labelledby="invoice-details-title"
+      >
+        <InvoiceDialogContent>
         <SectionHeading>
           <div>
             <h2 id="invoice-details-title">{title}</h2>
@@ -259,6 +277,31 @@ const InvoiceDetailsDialog = ({
             </InvoiceDetailItem>
           )}
         </InvoiceDetailGrid>
+
+        {!isSales && isPurchaseUser && !isNote && outstandingAmount > 0 && (
+          <section>
+            <SectionHeading>
+              <h3>Solicitud de pago</h3>
+              <Button
+                type="button"
+                onClick={() => {
+                  setPaymentRequestMessage(null);
+                  setIsPaymentRequestOpen(true);
+                }}
+              >
+                Solicitar pago
+              </Button>
+            </SectionHeading>
+            {paymentRequestMessage && (
+              <StatusMessage
+                $error={paymentRequestMessage.error}
+                role={paymentRequestMessage.error ? 'alert' : 'status'}
+              >
+                {paymentRequestMessage.text}
+              </StatusMessage>
+            )}
+          </section>
+        )}
 
         <section>
           <SectionHeading>
@@ -430,8 +473,17 @@ const InvoiceDetailsDialog = ({
             />
           </section>
         )}
-      </InvoiceDialogContent>
-    </InvoiceDialog>
+        </InvoiceDialogContent>
+      </InvoiceDialog>
+      {isPaymentRequestOpen && (
+        <PaymentRequestDialog
+          invoice={invoice}
+          outstandingAmount={outstandingAmount}
+          onClose={closePaymentRequest}
+          onCreated={handlePaymentRequestCreated}
+        />
+      )}
+    </>
   );
 };
 

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from datetime import datetime, date
-from typing import Optional
+from typing import Literal, Optional
 from decimal import Decimal
 from back.schemas.invoices import PurchaseInvoiceCreate
 
@@ -92,3 +92,51 @@ class PaymentAllocationResponse(BaseModel):
     monto_imputado: Decimal
 
     model_config = ConfigDict(from_attributes=True)
+
+
+PaymentRequestStatus = Literal["PENDIENTE", "REALIZADO", "CANCELADO"]
+
+
+class PaymentRequestCreate(BaseModel):
+    empresa_id: int
+    factura_compra_id: Optional[int] = None
+    monto_solicitado: Decimal = Field(
+        ...,
+        gt=0,
+        max_digits=15,
+        decimal_places=2,
+    )
+    fecha_solicitud: date = Field(default_factory=date.today)
+    notas: Optional[str] = None
+
+
+class PaymentRequestResponse(BaseModel):
+    id: int
+    tenant_id: int
+    empresa_id: int
+    factura_compra_id: Optional[int] = None
+    monto_solicitado: Decimal
+    fecha_solicitud: date
+    estado: PaymentRequestStatus
+    notas: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PaymentRequestExecute(BaseModel):
+    fecha_pago: date
+    metodo_pago: str = "Transferencia"
+    nro_comprobante: Optional[str] = None
+
+
+class PaymentRequestExecutionResponse(BaseModel):
+    solicitud: PaymentRequestResponse
+    pago: PaymentResponse
+
+
+class PaymentDateUpdate(BaseModel):
+    fecha_pago: date
+
+
+class CollectionDateUpdate(BaseModel):
+    fecha_cobro: date

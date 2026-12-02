@@ -1,5 +1,6 @@
 from sqlalchemy import (
     Column,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -113,3 +114,35 @@ class PaymentInvoiceAllocation(Base):
     organizacion = relationship("Tenant")
     pago = relationship("PurchasePayment", back_populates="imputaciones")
     factura = relationship("PurchaseInvoice", back_populates="imputaciones")
+
+
+class PaymentRequest(Base):
+    __tablename__ = "solicitudes_pago"
+    __table_args__ = (
+        CheckConstraint(
+            "estado IN ('PENDIENTE', 'REALIZADO', 'CANCELADO')",
+            name="ck_solicitudes_pago_estado",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("organizaciones.id"), nullable=False)
+    empresa_id = Column(Integer, ForeignKey("clientes.id"), nullable=False)
+    factura_compra_id = Column(
+        Integer,
+        ForeignKey("facturas_compra.id"),
+        nullable=True,
+    )
+    monto_solicitado = Column(Numeric(15, 2), nullable=False)
+    fecha_solicitud = Column(Date, nullable=False, server_default=func.current_date())
+    estado = Column(
+        String(20),
+        nullable=False,
+        default="PENDIENTE",
+        server_default="PENDIENTE",
+    )
+    notas = Column(Text)
+
+    organizacion = relationship("Tenant")
+    empresa = relationship("Company")
+    factura = relationship("PurchaseInvoice")

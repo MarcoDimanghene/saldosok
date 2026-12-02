@@ -34,7 +34,8 @@ test('navigation paths match the routes rendered by AppRoutes', () => {
     operatingResults: '/operating-results',
     imports: '/imports',
     reports: '/reports',
-    audit: '/audit',
+    audit: '/users/audit',
+    paymentRequests: '/payment-requests',
   });
 });
 
@@ -137,6 +138,8 @@ test('API endpoint paths match the FastAPI routers', () => {
 
   assert.deepEqual(
     {
+      paymentRequests: PAYMENTS_ROUTES.paymentRequests,
+      executePaymentRequest: PAYMENTS_ROUTES.paymentRequestExecute(11),
       collectionsList: PAYMENTS_ROUTES.collectionsList(5),
       collectionsCreate: PAYMENTS_ROUTES.collectionsCreate,
       collectionsUpdate: PAYMENTS_ROUTES.collectionsUpdate(6),
@@ -147,6 +150,8 @@ test('API endpoint paths match the FastAPI routers', () => {
       paymentsDelete: PAYMENTS_ROUTES.paymentsDelete(9),
     },
     {
+      paymentRequests: '/payments/requests',
+      executePaymentRequest: '/payments/requests/11/execute',
       collectionsList: '/payments/collection/invoice/5',
       collectionsCreate: '/payments/collection',
       collectionsUpdate: '/payments/collection/6',

@@ -28,7 +28,9 @@ async function request(path, { method = 'GET', body, auth = true, formData } = {
     } catch {
       /* respuesta sin JSON */
     }
-    throw new Error(message);
+    const requestError = new Error(message);
+    requestError.status = response.status;
+    throw requestError;
   }
 
   return response.status === 204 ? null : response.json();

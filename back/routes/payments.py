@@ -3,7 +3,11 @@ from sqlalchemy.orm import Session
 from back import models
 from back.crud import payments as crud_payments
 from database.database import get_db
-from database.security import get_current_purchase_user, get_current_sales_user
+from database.security import (
+    get_current_purchase_user,
+    get_current_sales_user,
+    get_current_tenant_admin_or_analyst,
+)
 import back.schemas as schemas
 from typing import List
 
@@ -11,6 +15,63 @@ router = APIRouter(
   prefix="/payments",
   tags=["payments"],
 )
+
+
+@router.post(
+    "/requests",
+    response_model=schemas.PaymentRequestResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_payment_request(
+    request: schemas.PaymentRequestCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_purchase_user),
+):
+    return crud_payments.create_payment_request(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        request=request,
+    )
+
+
+@router.get(
+    "/requests",
+    response_model=List[schemas.PaymentRequestResponse],
+)
+def list_payment_requests(
+    estado: schemas.PaymentRequestStatus | None = None,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_tenant_admin_or_analyst),
+):
+    return crud_payments.get_payment_requests(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        estado=estado,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/requests/{request_id}/execute",
+    response_model=schemas.PaymentRequestExecutionResponse,
+)
+def execute_payment_request(
+    request_id: int,
+    data: schemas.PaymentRequestExecute,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_tenant_admin_or_analyst),
+):
+    payment_request, payment = crud_payments.execute_payment_request(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        request_id=request_id,
+        data=data,
+    )
+    return {"solicitud": payment_request, "pago": payment}
+
 
 #=====================================================================
 # 1. ENDPOINTS PARA COBROS (Sales Collections)
@@ -46,6 +107,24 @@ def update_existing_collection(collection_id: int, collection_update: schemas.Co
     Modifica un cobro existente y recalcula el 'status' de la factura de venta.
     """
     return crud_payments.update_collection(db=db, tenant_id=current_user.tenant_id, collection_id=collection_id, collection_update=collection_update)
+
+
+@router.patch(
+    "/collection/{collection_id}/date",
+    response_model=schemas.CollectionResponse,
+)
+def update_collection_date(
+    collection_id: int,
+    data: schemas.CollectionDateUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_sales_user),
+):
+    return crud_payments.update_collection_date(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        collection_id=collection_id,
+        collection_date=data.fecha_cobro,
+    )
 
 
 @router.delete("/collection/{collection_id}", status_code=status.HTTP_200_OK)
@@ -92,6 +171,24 @@ def update_existing_payment(payment_id: int, payment_update: schemas.PaymentCrea
     Modifica un pago existente y recalcula el 'status' de la factura de compra.
     """
     return crud_payments.update_payment(db=db, tenant_id=current_user.tenant_id, payment_id=payment_id, payment_update=payment_update)
+
+
+@router.patch(
+    "/payment/{payment_id}/date",
+    response_model=schemas.PaymentResponse,
+)
+def update_payment_date(
+    payment_id: int,
+    data: schemas.PaymentDateUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_purchase_user),
+):
+    return crud_payments.update_payment_date(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        payment_id=payment_id,
+        payment_date=data.fecha_pago,
+    )
 
 
 @router.delete("/payment/{payment_id}", status_code=status.HTTP_200_OK)

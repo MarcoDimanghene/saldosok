@@ -22,7 +22,7 @@ const ProtectedRoute = ({ children, fullAccessOnly = false, usersAdminOnly = fal
   }
   if (
     !hasFullAccess
-    && !['/invoices', '/companies'].includes(location.pathname)
+    && !['/invoices', '/companies', '/payment-requests'].includes(location.pathname)
   ) {
     return <Navigate to="/invoices" replace />;
   }

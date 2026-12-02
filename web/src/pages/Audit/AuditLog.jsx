@@ -27,6 +27,7 @@ const ENTITY_LABELS = {
   purchase_invoice: 'Factura de compra',
   sales_collection: 'Cobro',
   purchase_payment: 'Pago',
+  payment_request: 'Solicitud de pago',
   user: 'Usuario',
 };
 const FIELD_LABELS = {
@@ -43,12 +44,15 @@ const FIELD_LABELS = {
   fecha_vencimiento: 'Vencimiento',
   monto_total: 'Importe total',
   monto: 'Importe',
+  monto_solicitado: 'Importe solicitado',
+  fecha_solicitud: 'Fecha de solicitud',
   estado: 'Estado',
   invoice_status: 'Estado de factura',
   tipo_comprobante: 'Comprobante',
   factura_origen_id: 'Factura de origen',
   factura_venta_id: 'Factura de venta',
   factura_compra_id: 'Factura de compra',
+  empresa_id: 'Empresa',
   metodo_cobro: 'Medio de cobro',
   metodo_pago: 'Medio de pago',
   nro_comprobante: 'N.º de comprobante',
@@ -66,6 +70,7 @@ const FIELD_LABELS = {
   expires_at: 'Vence',
   password_changed: 'Contraseña cambiada',
   method: 'Método',
+  notas: 'Notas',
 };
 
 const formatValue = (value) => {
@@ -94,7 +99,7 @@ const formatTimestamp = (value) => new Intl.DateTimeFormat('es-AR', {
   timeStyle: 'short',
 }).format(new Date(value));
 
-const AuditLog = () => {
+const AuditLog = ({ embedded = false }) => {
   const [entries, setEntries] = useState([]);
   const [skip, setSkip] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -139,10 +144,12 @@ const AuditLog = () => {
 
   return (
     <AuditContainer>
-      <AuditHeader>
-        <h1>Auditoría</h1>
-        <p>Historial de cambios en facturas, cobros, pagos y usuarios.</p>
-      </AuditHeader>
+      {!embedded && (
+        <AuditHeader>
+          <h1>Auditoría</h1>
+            <p>Historial de cambios en facturas, cobros, pagos, solicitudes y usuarios.</p>
+        </AuditHeader>
+      )}
 
       <AuditPanel>
         {error && <AuditMessage $error role="alert">{error}</AuditMessage>}

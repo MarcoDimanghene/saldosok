@@ -2,10 +2,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   TbBuilding,
   TbBuildingBank,
+  TbCash,
   TbChartLine,
   TbFileInvoice,
   TbFileSpreadsheet,
-  TbHistory,
   TbLayoutDashboard,
   TbLogout,
   TbSettings,
@@ -79,30 +79,6 @@ const Sidebar = () => {
             <TbBuilding aria-hidden="true" />
             <NavLabel>{isSales ? 'Clientes' : isPurchase ? 'Proveedores' : 'Empresas'}</NavLabel>
           </NavItem>
-          {hasFullAccess && (
-            <NavItem
-              as={Link}
-              to="/profile"
-              $active={isActive('/profile')}
-              aria-current={isActive('/profile') ? 'page' : undefined}
-              title="Perfil de organización"
-            >
-              <TbSettings aria-hidden="true" />
-              <NavLabel>Perfil</NavLabel>
-            </NavItem>
-          )}
-          {hasFullAccess && (
-            <NavItem
-              as={Link}
-              to="/audit"
-              $active={isActive('/audit')}
-              aria-current={isActive('/audit') ? 'page' : undefined}
-              title="Auditoría"
-            >
-              <TbHistory aria-hidden="true" />
-              <NavLabel>Auditoría</NavLabel>
-            </NavItem>
-          )}
           <NavItem
             as={Link}
             to="/invoices"
@@ -115,6 +91,18 @@ const Sidebar = () => {
               {isSales ? 'Ventas y cobros' : isPurchase ? 'Compras y pagos' : 'Ventas y compras'}
             </NavLabel>
           </NavItem>
+          {(hasFullAccess || isPurchase) && (
+            <NavItem
+              as={Link}
+              to="/payment-requests"
+              $active={isActive('/payment-requests')}
+              aria-current={isActive('/payment-requests') ? 'page' : undefined}
+              title="Solicitud de pagos"
+            >
+              <TbCash aria-hidden="true" />
+              <NavLabel>Solicitud de pagos</NavLabel>
+            </NavItem>
+          )}
           {hasFullAccess && (
             <>
               <NavItem
@@ -149,16 +137,28 @@ const Sidebar = () => {
               </NavItem>
             </>
           )}
-          {isTenantAdmin && (
+          {hasFullAccess && (
             <NavItem
               as={Link}
-              to="/users"
+              to={isTenantAdmin ? '/users' : '/users/audit'}
               $active={isActive('/users')}
               aria-current={isActive('/users') ? 'page' : undefined}
-              title="Usuarios"
+              title={isTenantAdmin ? 'Usuarios y auditoría' : 'Auditoría'}
             >
               <TbUsers aria-hidden="true" />
-              <NavLabel>Usuarios</NavLabel>
+              <NavLabel>{isTenantAdmin ? 'Usuarios' : 'Auditoría'}</NavLabel>
+            </NavItem>
+          )}
+          {hasFullAccess && (
+            <NavItem
+              as={Link}
+              to="/profile"
+              $active={isActive('/profile')}
+              aria-current={isActive('/profile') ? 'page' : undefined}
+              title="Perfil de organización"
+            >
+              <TbSettings aria-hidden="true" />
+              <NavLabel>Organización</NavLabel>
             </NavItem>
           )}
         </NavList>

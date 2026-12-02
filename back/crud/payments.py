@@ -1,4 +1,5 @@
 from decimal import Decimal
+from datetime import date
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_
@@ -28,6 +29,14 @@ _PAYMENT_AUDIT_FIELDS = (
     "nro_comprobante",
     "referencia_liquidacion",
     "tipo_pago",
+)
+_PAYMENT_REQUEST_AUDIT_FIELDS = (
+    "empresa_id",
+    "factura_compra_id",
+    "monto_solicitado",
+    "fecha_solicitud",
+    "estado",
+    "notas",
 )
 
 def _invoice_total(db: Session, tenant_id: int, invoice) -> Decimal:
@@ -156,6 +165,293 @@ def _purchase_paid_total(
         invoice_id,
         excluding_payment_id=excluding_payment_id,
     )
+
+
+def create_payment_request(
+    db: Session,
+    tenant_id: int,
+    request: schemas.PaymentRequestCreate,
+):
+    company = _validate_movement_company(
+        db,
+        tenant_id,
+        request.empresa_id,
+        "es_proveedor",
+    )
+    invoice = None
+    if request.factura_compra_id is not None:
+        invoice = _get_locked_purchase_invoice(
+            db,
+            tenant_id,
+            request.factura_compra_id,
+        )
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="La factura no existe.")
+        if invoice.proveedor_id != request.empresa_id:
+            raise HTTPException(
+                status_code=400,
+                detail="La empresa solicitante debe coincidir con el proveedor de la factura.",
+            )
+        pending_balance = (
+            _invoice_total(db, tenant_id, invoice)
+            - _purchase_paid_total(db, tenant_id, invoice.id)
+        )
+        _ensure_amount_within_balance(
+            request.monto_solicitado,
+            pending_balance,
+            "La factura no tiene saldo pendiente.",
+        )
+
+    payment_request = models.PaymentRequest(
+        tenant_id=tenant_id,
+        empresa_id=company.id,
+        factura_compra_id=invoice.id if invoice is not None else None,
+        monto_solicitado=request.monto_solicitado,
+        fecha_solicitud=request.fecha_solicitud,
+        estado="PENDIENTE",
+        notas=request.notas,
+    )
+    db.add(payment_request)
+    db.flush()
+    record_audit_event(
+        db,
+        tenant_id,
+        "created",
+        "payment_request",
+        payment_request.id,
+        after_data=snapshot_fields(
+            payment_request,
+            _PAYMENT_REQUEST_AUDIT_FIELDS,
+        ),
+    )
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+    db.refresh(payment_request)
+    return payment_request
+
+
+def get_payment_requests(
+    db: Session,
+    tenant_id: int,
+    estado: schemas.PaymentRequestStatus | None = None,
+    skip: int = 0,
+    limit: int = 100,
+):
+    query = db.query(models.PaymentRequest).filter(
+        models.PaymentRequest.tenant_id == tenant_id
+    )
+    if estado is not None:
+        query = query.filter(models.PaymentRequest.estado == estado)
+    return query.order_by(
+        models.PaymentRequest.fecha_solicitud.desc(),
+        models.PaymentRequest.id.desc(),
+    ).offset(skip).limit(limit).all()
+
+
+def execute_payment_request(
+    db: Session,
+    tenant_id: int,
+    request_id: int,
+    data: schemas.PaymentRequestExecute,
+):
+    payment_request = (
+        db.query(models.PaymentRequest)
+        .filter(
+            models.PaymentRequest.tenant_id == tenant_id,
+            models.PaymentRequest.id == request_id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if payment_request is None:
+        raise HTTPException(
+            status_code=404,
+            detail="La solicitud de pago no existe.",
+        )
+    if payment_request.estado != "PENDIENTE":
+        raise HTTPException(
+            status_code=409,
+            detail="La solicitud de pago ya fue procesada.",
+        )
+
+    company = _validate_movement_company(
+        db,
+        tenant_id,
+        payment_request.empresa_id,
+        "es_proveedor",
+    )
+    invoice = None
+    if payment_request.factura_compra_id is not None:
+        invoice = _get_locked_purchase_invoice(
+            db,
+            tenant_id,
+            payment_request.factura_compra_id,
+        )
+        if invoice is None:
+            raise HTTPException(status_code=404, detail="La factura no existe.")
+        if invoice.proveedor_id != payment_request.empresa_id:
+            raise HTTPException(
+                status_code=400,
+                detail="La factura ya no corresponde a la empresa solicitante.",
+            )
+        pending_balance = (
+            _invoice_total(db, tenant_id, invoice)
+            - _purchase_paid_total(db, tenant_id, invoice.id)
+        )
+        _ensure_amount_within_balance(
+            payment_request.monto_solicitado,
+            pending_balance,
+            "La factura ya no tiene saldo suficiente para ejecutar esta solicitud.",
+        )
+
+    request_before = snapshot_fields(
+        payment_request,
+        _PAYMENT_REQUEST_AUDIT_FIELDS,
+    )
+    payment = models.PurchasePayment(
+        tenant_id=tenant_id,
+        empresa_id=company.id,
+        factura_compra_id=None,
+        monto=payment_request.monto_solicitado,
+        fecha_pago=data.fecha_pago,
+        metodo_pago=data.metodo_pago,
+        nro_comprobante=data.nro_comprobante,
+        notas=payment_request.notas,
+        tipo_pago="pago_imputado" if invoice is not None else "pago_a_cuenta",
+    )
+    db.add(payment)
+    db.flush()
+
+    if invoice is not None:
+        allocation = models.PaymentInvoiceAllocation(
+            tenant_id=tenant_id,
+            pago_id=payment.id,
+            factura_compra_id=invoice.id,
+            monto_imputado=payment_request.monto_solicitado,
+        )
+        db.add(allocation)
+        db.flush()
+        _refresh_purchase_invoice_status(db, tenant_id, invoice.id)
+        record_audit_event(
+            db,
+            tenant_id,
+            "created",
+            "payment_allocation",
+            allocation.id,
+            after_data=snapshot_fields(
+                allocation,
+                ("pago_id", "factura_compra_id", "monto_imputado"),
+            ),
+        )
+
+    payment_request.estado = "REALIZADO"
+    record_audit_event(
+        db,
+        tenant_id,
+        "created",
+        "purchase_payment",
+        payment.id,
+        after_data=snapshot_fields(payment, _PAYMENT_AUDIT_FIELDS),
+    )
+    record_audit_event(
+        db,
+        tenant_id,
+        "updated",
+        "payment_request",
+        payment_request.id,
+        before_data=request_before,
+        after_data=snapshot_fields(
+            payment_request,
+            _PAYMENT_REQUEST_AUDIT_FIELDS,
+        ),
+    )
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+    db.refresh(payment_request)
+    db.refresh(payment)
+    return payment_request, payment
+
+
+def update_payment_date(
+    db: Session,
+    tenant_id: int,
+    payment_id: int,
+    payment_date: date,
+):
+    payment = (
+        db.query(models.PurchasePayment)
+        .filter(
+            models.PurchasePayment.tenant_id == tenant_id,
+            models.PurchasePayment.id == payment_id,
+        )
+        .first()
+    )
+    if payment is None:
+        raise HTTPException(status_code=404, detail="El pago no existe.")
+
+    before_data = snapshot_fields(payment, _PAYMENT_AUDIT_FIELDS)
+    payment.fecha_pago = payment_date
+    db.flush()
+    record_audit_event(
+        db,
+        tenant_id,
+        "updated",
+        "purchase_payment",
+        payment.id,
+        before_data=before_data,
+        after_data=snapshot_fields(payment, _PAYMENT_AUDIT_FIELDS),
+    )
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+    db.refresh(payment)
+    return payment
+
+
+def update_collection_date(
+    db: Session,
+    tenant_id: int,
+    collection_id: int,
+    collection_date: date,
+):
+    collection = (
+        db.query(models.SalesCollection)
+        .filter(
+            models.SalesCollection.tenant_id == tenant_id,
+            models.SalesCollection.id == collection_id,
+        )
+        .first()
+    )
+    if collection is None:
+        raise HTTPException(status_code=404, detail="El cobro no existe.")
+
+    before_data = snapshot_fields(collection, _COLLECTION_AUDIT_FIELDS)
+    collection.fecha_cobro = collection_date
+    db.flush()
+    record_audit_event(
+        db,
+        tenant_id,
+        "updated",
+        "sales_collection",
+        collection.id,
+        before_data=before_data,
+        after_data=snapshot_fields(collection, _COLLECTION_AUDIT_FIELDS),
+    )
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+    db.refresh(collection)
+    return collection
 
 
 def create_collection(db: Session, tenant_id: int, collection: schemas.CollectionCreate):

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { MAX_USERS_PER_TENANT } from '../../config/appConfig';
 import { useAuth } from '../../hook/useAuth';
+import AuditLog from '../Audit/AuditLog';
 import {
   createUser,
   deleteUser,
@@ -12,6 +14,8 @@ import {
   ContentGrid,
   FormField,
   FormInput,
+  ModuleTab,
+  ModuleTabs,
   PageHeader,
   Panel,
   PrimaryButton,
@@ -34,6 +38,10 @@ const profileLabels = {
 
 const Users = () => {
   const { user: currentUser, tenant } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isTenantAdmin = Boolean(currentUser?.is_tenant_admin);
+  const isAuditPage = location.pathname.endsWith('/audit');
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState(initialForm);
   const [passwords, setPasswords] = useState({});
@@ -46,6 +54,8 @@ const Users = () => {
 
   useEffect(() => {
     let isMounted = true;
+    if (!isTenantAdmin) return undefined;
+
     getUsers()
       .then((loadedUsers) => {
         if (isMounted) setUsers(loadedUsers);
@@ -65,7 +75,7 @@ const Users = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isTenantAdmin]);
 
   const loadUsers = async () => {
     setIsLoading(true);
@@ -175,23 +185,53 @@ const Users = () => {
     }
   };
 
+  if (!isTenantAdmin && !isAuditPage) {
+    return <Navigate to="/users/audit" replace />;
+  }
+
   return (
     <>
       <PageHeader>
-        <h1>Usuarios del espacio de trabajo</h1>
+        <h1>{isAuditPage ? 'Auditoría del espacio de trabajo' : 'Usuarios del espacio de trabajo'}</h1>
         <p>
-          Administra quién accede a {tenant?.razon_social || 'tu espacio de trabajo'}.
-          Los correos están desactivados; puedes definir la contraseña de cada cuenta desde aquí.
+          {isAuditPage
+            ? `Consulta el historial de cambios de ${tenant?.razon_social || 'tu espacio de trabajo'}.`
+            : `Administra quién accede a ${tenant?.razon_social || 'tu espacio de trabajo'}. Los correos están desactivados; puedes definir la contraseña de cada cuenta desde aquí.`}
         </p>
       </PageHeader>
 
-      {message && (
-        <StatusMessage $error={message.error} role={message.error ? 'alert' : 'status'}>
-          {message.text}
-        </StatusMessage>
+      {isTenantAdmin && (
+        <ModuleTabs aria-label="Secciones de usuarios">
+          <ModuleTab
+            type="button"
+            $active={!isAuditPage}
+            aria-current={!isAuditPage ? 'page' : undefined}
+            onClick={() => navigate('/users')}
+          >
+            Usuarios
+          </ModuleTab>
+          <ModuleTab
+            type="button"
+            $active={isAuditPage}
+            aria-current={isAuditPage ? 'page' : undefined}
+            onClick={() => navigate('/users/audit')}
+          >
+            Auditoría
+          </ModuleTab>
+        </ModuleTabs>
       )}
 
-      <ContentGrid>
+      {isAuditPage ? (
+        <AuditLog embedded />
+      ) : (
+        <>
+          {message && (
+            <StatusMessage $error={message.error} role={message.error ? 'alert' : 'status'}>
+              {message.text}
+            </StatusMessage>
+          )}
+
+          <ContentGrid>
         <Panel>
           <h2>Agregar usuario</h2>
           <QuotaText>
@@ -346,7 +386,9 @@ const Users = () => {
             </UserList>
           )}
         </Panel>
-      </ContentGrid>
+          </ContentGrid>
+        </>
+      )}
     </>
   );
 };

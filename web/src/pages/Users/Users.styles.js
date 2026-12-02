@@ -26,6 +26,29 @@ export const ContentGrid = styled.div`
   }
 `;
 
+export const ModuleTabs = styled.nav`
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+`;
+
+export const ModuleTab = styled.button`
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-bottom: 2px solid ${({ $active }) => ($active ? '#00e5ff' : 'transparent')};
+  background: transparent;
+  color: ${({ $active }) => ($active ? '#00e5ff' : 'rgba(255, 255, 255, 0.65)')};
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+
+  &:focus-visible {
+    outline: 2px solid #00e5ff;
+    outline-offset: 2px;
+  }
+`;
+
 export const Panel = styled.section`
   min-width: 0;
   padding: 1.5rem;

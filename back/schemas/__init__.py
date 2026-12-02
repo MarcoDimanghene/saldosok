@@ -17,6 +17,13 @@ from .payments import (
     PaymentAllocationCreate,
     PaymentAllocationsReplace,
     PaymentAllocationResponse,
+    PaymentRequestCreate,
+    PaymentRequestResponse,
+    PaymentRequestExecute,
+    PaymentRequestExecutionResponse,
+    PaymentRequestStatus,
+    PaymentDateUpdate,
+    CollectionDateUpdate,
 )
 from .user import (
     UserCreate, UserUpdate, UserPasswordUpdate, UserResponse, UserCreateResponse, UserInDB,

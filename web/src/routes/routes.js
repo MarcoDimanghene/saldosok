@@ -56,6 +56,8 @@ export const INVOICES_ROUTES = {
 };
 
 export const PAYMENTS_ROUTES = {
+  paymentRequests: '/payments/requests',
+  paymentRequestExecute: (requestId) => `/payments/requests/${requestId}/execute`,
   collectionsAccount: '/payments/collection/account',
   collectionsList: (invoiceId) => `/payments/collection/invoice/${invoiceId}`,
   collectionsCreate: '/payments/collection',
@@ -89,7 +91,8 @@ export const ROUTE_MAP = {
   operatingResults: '/operating-results',
   imports: '/imports',
   reports: '/reports',
-  audit: '/audit',
+  audit: '/users/audit',
+  paymentRequests: '/payment-requests',
 };
 
 export default {

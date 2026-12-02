@@ -11,6 +11,15 @@ export const updateCollection = (collectionId, collection) =>
   apiClient.put(PAYMENTS_ROUTES.collectionsUpdate(collectionId), collection);
 export const createPayment = (payment) =>
   apiClient.post(PAYMENTS_ROUTES.paymentsCreate, payment);
+export const getPaymentRequests = ({ estado, skip = 0, limit = 100 } = {}) => {
+  const params = new URLSearchParams({ skip: String(skip), limit: String(limit) });
+  if (estado) params.set('estado', estado);
+  return apiClient.get(`${PAYMENTS_ROUTES.paymentRequests}?${params.toString()}`);
+};
+export const createPaymentRequest = (request) =>
+  apiClient.post(PAYMENTS_ROUTES.paymentRequests, request);
+export const executePaymentRequest = (requestId, payment) =>
+  apiClient.post(PAYMENTS_ROUTES.paymentRequestExecute(requestId), payment);
 export const getPaymentsByInvoiceId = (invoiceId) =>
   apiClient.get(PAYMENTS_ROUTES.paymentsList(invoiceId));
 export const getAccountPayments = () =>
