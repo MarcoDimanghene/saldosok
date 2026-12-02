@@ -58,7 +58,6 @@ const InvoiceMovementDialog = ({ direction, invoice, onClose, onCreated }) => {
 
     return () => {
       dialog.removeEventListener('close', handleClose);
-      if (dialog.open) dialog.close();
     };
   }, [onClose]);
 

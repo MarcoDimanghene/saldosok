@@ -136,7 +136,6 @@ const InvoiceDetailsDialog = ({
 
     return () => {
       dialog.removeEventListener('close', handleClose);
-      if (dialog.open) dialog.close();
     };
   }, [onClose]);
 
