@@ -10,6 +10,7 @@ from back import models
 from back.crud.payments import (
     create_payment_request,
     execute_payment_request,
+    get_account_payments,
     get_payment_requests,
     update_collection_date,
     update_payment_date,
@@ -164,6 +165,62 @@ class PaymentRequestTests(unittest.TestCase):
                 self.request_data("25.01", self.invoice.id),
             )
         self.assertEqual(remaining_balance_error.exception.status_code, 400)
+
+    def test_account_payment_list_hides_fully_allocated_request_payment(self):
+        request = create_payment_request(
+            self.session,
+            self.tenant.id,
+            self.request_data("75.00", self.invoice.id),
+        )
+        _, requested_payment = execute_payment_request(
+            self.session,
+            self.tenant.id,
+            request.id,
+            PaymentRequestExecute(fecha_pago=date.today()),
+        )
+        unallocated_payment = models.PurchasePayment(
+            tenant_id=self.tenant.id,
+            empresa_id=self.supplier.id,
+            monto=Decimal("50.00"),
+            fecha_pago=date.today(),
+            tipo_pago="pago_a_cuenta",
+        )
+        partial_payment = models.PurchasePayment(
+            tenant_id=self.tenant.id,
+            empresa_id=self.supplier.id,
+            monto=Decimal("80.00"),
+            fecha_pago=date.today(),
+            tipo_pago="pago_a_cuenta",
+        )
+        self.session.add_all([unallocated_payment, partial_payment])
+        self.session.flush()
+        self.session.add(
+            models.PaymentInvoiceAllocation(
+                tenant_id=self.tenant.id,
+                pago_id=partial_payment.id,
+                factura_compra_id=self.invoice.id,
+                monto_imputado=Decimal("30.00"),
+            )
+        )
+        self.session.commit()
+
+        available_payments = get_account_payments(self.session, self.tenant.id)
+
+        self.assertEqual(
+            {payment.id for payment in available_payments},
+            {unallocated_payment.id, partial_payment.id},
+        )
+        self.assertNotIn(requested_payment.id, {
+            payment.id for payment in available_payments
+        })
+        self.assertEqual(
+            next(
+                payment.monto_disponible
+                for payment in available_payments
+                if payment.id == partial_payment.id
+            ),
+            Decimal("50.00"),
+        )
 
     def test_request_without_invoice_is_unallocated_and_keeps_notes(self):
         request = create_payment_request(

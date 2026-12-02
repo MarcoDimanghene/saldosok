@@ -388,7 +388,11 @@ const AccountMovementsPanel = ({
       {loading ? (
         <p role="status">Cargando movimientos a cuenta…</p>
       ) : !records.length ? (
-        <EmptyState>No hay movimientos a cuenta registrados.</EmptyState>
+        <EmptyState>
+          {isSales
+            ? 'No hay cobros a cuenta registrados.'
+            : 'No hay pagos disponibles para imputar.'}
+        </EmptyState>
       ) : (
         <AccountMovementList>
           {records.map((record) => {

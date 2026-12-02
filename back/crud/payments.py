@@ -827,11 +827,28 @@ def get_payments_by_invoice_id(db: Session, tenant_id: int, invoice_id: int):
 
 
 def get_account_payments(db: Session, tenant_id: int, limit: int = 100):
+    allocations_by_payment = (
+        db.query(
+            models.PaymentInvoiceAllocation.pago_id.label("pago_id"),
+            func.sum(
+                models.PaymentInvoiceAllocation.monto_imputado
+            ).label("monto_imputado"),
+        )
+        .filter(models.PaymentInvoiceAllocation.tenant_id == tenant_id)
+        .group_by(models.PaymentInvoiceAllocation.pago_id)
+        .subquery()
+    )
     return (
         db.query(models.PurchasePayment)
+        .outerjoin(
+            allocations_by_payment,
+            allocations_by_payment.c.pago_id == models.PurchasePayment.id,
+        )
         .filter(
             models.PurchasePayment.tenant_id == tenant_id,
             models.PurchasePayment.factura_compra_id.is_(None),
+            models.PurchasePayment.monto
+            > func.coalesce(allocations_by_payment.c.monto_imputado, 0),
         )
         .order_by(
             models.PurchasePayment.fecha_pago.desc(),
