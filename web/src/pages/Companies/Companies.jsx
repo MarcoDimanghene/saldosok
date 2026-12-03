@@ -253,7 +253,7 @@ const Companies = () => {
                 onChange={(event) => setForm({ ...form, provincia: event.target.value })}
               />
             </FormField>
-            {!isPurchaseUser && <FormField>
+            {(isSalesUser || (!isPurchaseUser && form.is_client)) && <FormField>
               <label htmlFor="company-collection-days">Plazo para cobrar (días)</label>
               <FormInput
                 id="company-collection-days"
@@ -262,10 +262,9 @@ const Companies = () => {
                 step="1"
                 value={form.dias_cobro}
                 onChange={(event) => setForm({ ...form, dias_cobro: event.target.value })}
-                required
               />
             </FormField>}
-            {!isSalesUser && <FormField>
+            {(isPurchaseUser || (!isSalesUser && form.is_supplier)) && <FormField>
               <label htmlFor="company-payment-days">Plazo para pagar (días)</label>
               <FormInput
                 id="company-payment-days"
@@ -274,7 +273,6 @@ const Companies = () => {
                 step="1"
                 value={form.dias_pago}
                 onChange={(event) => setForm({ ...form, dias_pago: event.target.value })}
-                required
               />
             </FormField>}
             {isSalesUser || isPurchaseUser ? (
