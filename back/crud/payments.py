@@ -196,10 +196,20 @@ def create_payment_request(
             _invoice_total(db, tenant_id, invoice)
             - _purchase_paid_total(db, tenant_id, invoice.id)
         )
+        pending_requests = (
+            db.query(func.sum(models.PaymentRequest.monto_solicitado))
+            .filter(
+                models.PaymentRequest.tenant_id == tenant_id,
+                models.PaymentRequest.factura_compra_id == invoice.id,
+                models.PaymentRequest.estado == "PENDIENTE",
+            )
+            .scalar()
+            or Decimal("0.00")
+        )
         _ensure_amount_within_balance(
             request.monto_solicitado,
-            pending_balance,
-            "La factura no tiene saldo pendiente.",
+            pending_balance - pending_requests,
+            "La factura no tiene saldo disponible para nuevas solicitudes.",
         )
 
     payment_request = models.PaymentRequest(

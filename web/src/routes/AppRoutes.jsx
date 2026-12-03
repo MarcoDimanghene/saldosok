@@ -1,22 +1,24 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import Login from '../pages/Login/Login';
-import Dashboard from '../pages/Dashboard/Dashboard';
-import Users from '../pages/Users/Users';
-import Companies from '../pages/Companies/Companies';
-import Invoices from '../pages/Invoices/Invoices';
-import OperatingResults from '../pages/OperatingResults/OperatingResults';
-import Reports from '../pages/Reports/Reports';
-import ImportExcel from '../pages/ImportExcel/ImportExcel';
-import PaymentRequests from '../pages/PaymentRequests/PaymentRequests';
-import EmailVerification from '../pages/EmailVerification/EmailVerification';
-import ForgotPassword from '../pages/ForgotPassword/ForgotPassword';
-import ResetPassword from '../pages/ResetPassword/ResetPassword';
-import Profile from '../pages/Profile/Profile';
 import AppLayout from '../component/layout/AppLayout';
 import ProtectedRoute from './ProtectedRoute';
 
-const AppRoutes = () => {
-  return (
+const Login = lazy(() => import('../pages/Login/Login'));
+const Dashboard = lazy(() => import('../pages/Dashboard/Dashboard'));
+const Users = lazy(() => import('../pages/Users/Users'));
+const Companies = lazy(() => import('../pages/Companies/Companies'));
+const Invoices = lazy(() => import('../pages/Invoices/Invoices'));
+const OperatingResults = lazy(() => import('../pages/OperatingResults/OperatingResults'));
+const Reports = lazy(() => import('../pages/Reports/Reports'));
+const ImportExcel = lazy(() => import('../pages/ImportExcel/ImportExcel'));
+const PaymentRequests = lazy(() => import('../pages/PaymentRequests/PaymentRequests'));
+const EmailVerification = lazy(() => import('../pages/EmailVerification/EmailVerification'));
+const ForgotPassword = lazy(() => import('../pages/ForgotPassword/ForgotPassword'));
+const ResetPassword = lazy(() => import('../pages/ResetPassword/ResetPassword'));
+const Profile = lazy(() => import('../pages/Profile/Profile'));
+
+const AppRoutes = () => (
+  <Suspense fallback={<div role="status" aria-live="polite">Cargando página…</div>}>
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<Login />} />
@@ -57,7 +59,7 @@ const AppRoutes = () => {
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
-  );
-};
+  </Suspense>
+);
 
 export default AppRoutes;

@@ -112,6 +112,36 @@ class PaymentRequestTests(unittest.TestCase):
         )
         self.assertEqual(request.estado, "PENDIENTE")
 
+    def test_pending_requests_reserve_invoice_balance(self):
+        create_payment_request(
+            self.session,
+            self.tenant.id,
+            self.request_data("75.00", self.invoice.id),
+        )
+
+        with self.assertRaises(HTTPException) as excess_request_error:
+            create_payment_request(
+                self.session,
+                self.tenant.id,
+                self.request_data("25.01", self.invoice.id),
+            )
+        self.assertEqual(excess_request_error.exception.status_code, 400)
+
+        remaining_request = create_payment_request(
+            self.session,
+            self.tenant.id,
+            self.request_data("25.00", self.invoice.id),
+        )
+        self.assertEqual(remaining_request.estado, "PENDIENTE")
+
+        with self.assertRaises(HTTPException) as exhausted_error:
+            create_payment_request(
+                self.session,
+                self.tenant.id,
+                self.request_data("0.01", self.invoice.id),
+            )
+        self.assertEqual(exhausted_error.exception.status_code, 400)
+
     def test_execution_creates_one_allocation_and_cannot_be_repeated(self):
         request = create_payment_request(
             self.session,
