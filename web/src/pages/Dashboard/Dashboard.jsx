@@ -22,6 +22,8 @@ import {
   HeaderActions,
   LoadingState,
   Message,
+  AmountInput,
+  OverdueBadge,
   Pagination,
   SectionHeading,
   SectionTitle,
@@ -118,7 +120,7 @@ const Dashboard = () => {
     purchasesError,
   } = useSelector((state) => state.invoices);
   const [page, setPage] = useState(0);
-  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [selectedAmounts, setSelectedAmounts] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState(null);
   const [today] = useState(() => new Date());
@@ -141,6 +143,7 @@ const Dashboard = () => {
     [companies],
   );
   const weeks = useMemo(() => buildWeeks(today), [today]);
+  const todayISO = formatISODate(today);
   const collections = useMemo(
     () => sales
       .filter((invoice) => (
@@ -154,6 +157,29 @@ const Dashboard = () => {
       }))
       .sort((a, b) => a._date - b._date),
     [sales],
+  );
+  const overdueCollections = useMemo(
+    () => collections.filter((invoice) => invoice.fecha_pago_approx.slice(0, 10) < todayISO),
+    [collections, todayISO],
+  );
+  const visibleWeekGroups = useMemo(
+    () => weeks.map((week, index) => {
+      const weekInvoices = collections.filter((invoice) => (
+        invoice.fecha_pago_approx.slice(0, 10) >= todayISO
+        && invoice._date >= week.start
+        && invoice._date <= week.end
+      ));
+      return {
+        week,
+        index,
+        weekInvoices,
+        weekTotal: weekInvoices.reduce(
+          (total, invoice) => total + Number(invoice.saldo_pendiente || 0),
+          0,
+        ),
+      };
+    }).filter((group) => group.weekInvoices.length > 0),
+    [collections, todayISO, weeks],
   );
   const payables = useMemo(
     () => purchases
@@ -171,13 +197,22 @@ const Dashboard = () => {
   );
   const pageCount = Math.ceil(payables.length / PAGE_SIZE);
   const pageItems = payables.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const selectedInvoices = payables.filter((invoice) => selectedIds.has(String(invoice.id)));
+  const selectedInvoices = payables.filter((invoice) => (
+    Object.prototype.hasOwnProperty.call(selectedAmounts, String(invoice.id))
+  ));
   const selectedTotal = selectedInvoices.reduce(
-    (total, invoice) => total + Number(invoice.saldo_pendiente || 0),
+    (total, invoice) => total + (Number(selectedAmounts[String(invoice.id)]) || 0),
     0,
   );
+  const hasInvalidSelectedAmount = selectedInvoices.some((invoice) => {
+    const amount = Number(selectedAmounts[String(invoice.id)]);
+    const balance = Number(invoice.saldo_pendiente);
+    return !Number.isFinite(amount) || amount <= 0 || amount > balance;
+  });
   const allPageSelected = pageItems.length > 0
-    && pageItems.every((invoice) => selectedIds.has(String(invoice.id)));
+    && pageItems.every((invoice) => (
+      Object.prototype.hasOwnProperty.call(selectedAmounts, String(invoice.id))
+    ));
 
   const loading = (
     ['idle', 'loading'].includes(companiesStatus)
@@ -197,26 +232,51 @@ const Dashboard = () => {
   };
 
   const toggleInvoice = (invoiceId) => {
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      if (next.has(String(invoiceId))) next.delete(String(invoiceId));
-      else next.add(String(invoiceId));
+    const id = String(invoiceId);
+    setSelectedAmounts((current) => {
+      const next = { ...current };
+      if (Object.prototype.hasOwnProperty.call(next, id)) {
+        delete next[id];
+      } else {
+        const invoice = payables.find((item) => String(item.id) === id);
+        if (invoice) next[id] = Number(invoice.saldo_pendiente).toFixed(2);
+      }
       return next;
     });
   };
 
   const togglePage = () => {
-    setSelectedIds((current) => {
-      const next = new Set(current);
+    setSelectedAmounts((current) => {
+      const next = { ...current };
       pageItems.forEach((invoice) => {
-        if (allPageSelected) next.delete(String(invoice.id));
-        else next.add(String(invoice.id));
+        const id = String(invoice.id);
+        if (allPageSelected) {
+          delete next[id];
+        } else if (!Object.prototype.hasOwnProperty.call(next, id)) {
+          next[id] = Number(invoice.saldo_pendiente).toFixed(2);
+        }
       });
       return next;
     });
   };
 
+  const updateRequestedAmount = (invoiceId, amount) => {
+    setSelectedAmounts((current) => ({
+      ...current,
+      [String(invoiceId)]: amount,
+    }));
+    setMessage(null);
+  };
+
   const requestSelectedPayments = async () => {
+    if (hasInvalidSelectedAmount) {
+      setMessage({
+        error: true,
+        text: 'Indicá un monto mayor a cero y no superior al saldo de cada factura seleccionada.',
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setMessage(null);
     const sentIds = [];
@@ -227,7 +287,7 @@ const Dashboard = () => {
         await createPaymentRequest({
           empresa_id: invoice.proveedor_id,
           factura_compra_id: invoice.factura_recibida === false ? null : invoice.id,
-          monto_solicitado: Number(invoice.saldo_pendiente).toFixed(2),
+          monto_solicitado: Number(selectedAmounts[String(invoice.id)]).toFixed(2),
           fecha_solicitud: localToday(),
           notas: invoice.factura_recibida === false && invoice.numero_interno
             ? `Referencia de compra: ${invoice.numero_interno}`
@@ -240,9 +300,9 @@ const Dashboard = () => {
       }
     }
 
-    setSelectedIds((current) => {
-      const next = new Set(current);
-      sentIds.forEach((id) => next.delete(id));
+    setSelectedAmounts((current) => {
+      const next = { ...current };
+      sentIds.forEach((id) => delete next[id]);
       return next;
     });
     if (sentIds.length) {
@@ -305,18 +365,49 @@ const Dashboard = () => {
                 <SectionTitle>Próximos cobros de ventas</SectionTitle>
                 <span>Saldo pendiente por fecha estimada de cobro</span>
               </SectionHeading>
-              {collections.length === 0 ? (
+              {overdueCollections.length === 0 && visibleWeekGroups.length === 0 ? (
                 <EmptyState>No hay cobros pendientes con fecha estimada en este período.</EmptyState>
               ) : (
                 <WeekList>
-                  {weeks.map((week, index) => {
-                    const weekInvoices = collections.filter((invoice) => (
-                      invoice._date >= week.start && invoice._date <= week.end
-                    ));
-                    const weekTotal = weekInvoices.reduce(
-                      (total, invoice) => total + Number(invoice.saldo_pendiente || 0),
-                      0,
-                    );
+                  {overdueCollections.length > 0 && (
+                    <WeekSection $overdue>
+                      <div className="week-heading">
+                        <strong>Cobros vencidos</strong>
+                        <span>Siguen pendientes y requieren seguimiento</span>
+                        <b>{formatCurrency(overdueCollections.reduce(
+                          (total, invoice) => total + Number(invoice.saldo_pendiente || 0),
+                          0,
+                        ))}</b>
+                      </div>
+                      <TableWrap>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Empresa</th>
+                              <th>Fecha estimada</th>
+                              <th>Importe pendiente</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {overdueCollections.map((invoice) => (
+                              <tr className="overdue-row" key={invoice.id}>
+                                <td>
+                                  {companiesById.get(String(invoice.cliente_id))
+                                    || `Empresa #${invoice.cliente_id}`}
+                                </td>
+                                <td>
+                                  {formatDate(invoice.fecha_pago_approx)}
+                                  <OverdueBadge>Vencido</OverdueBadge>
+                                </td>
+                                <td>{formatCurrency(invoice.saldo_pendiente)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </TableWrap>
+                    </WeekSection>
+                  )}
+                  {visibleWeekGroups.map(({ week, index, weekInvoices, weekTotal }) => {
                     const weekLabel = index === 0
                       ? 'Semana actual'
                       : index === 1
@@ -334,33 +425,29 @@ const Dashboard = () => {
                           </span>
                           <b>{formatCurrency(weekTotal)}</b>
                         </div>
-                        {weekInvoices.length > 0 ? (
-                          <TableWrap>
-                            <table>
-                              <thead>
-                                <tr>
-                                  <th>Empresa</th>
-                                  <th>Fecha estimada</th>
-                                  <th>Importe pendiente</th>
+                        <TableWrap>
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>Empresa</th>
+                                <th>Fecha estimada</th>
+                                <th>Importe pendiente</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {weekInvoices.map((invoice) => (
+                                <tr key={invoice.id}>
+                                  <td>
+                                    {companiesById.get(String(invoice.cliente_id))
+                                      || `Empresa #${invoice.cliente_id}`}
+                                  </td>
+                                  <td>{formatDate(invoice.fecha_pago_approx)}</td>
+                                  <td>{formatCurrency(invoice.saldo_pendiente)}</td>
                                 </tr>
-                              </thead>
-                              <tbody>
-                                {weekInvoices.map((invoice) => (
-                                  <tr key={invoice.id}>
-                                    <td>
-                                      {companiesById.get(String(invoice.cliente_id))
-                                        || `Empresa #${invoice.cliente_id}`}
-                                    </td>
-                                    <td>{formatDate(invoice.fecha_pago_approx)}</td>
-                                    <td>{formatCurrency(invoice.saldo_pendiente)}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </TableWrap>
-                        ) : (
-                          <p className="week-empty">Sin cobros estimados para esta semana.</p>
-                        )}
+                              ))}
+                            </tbody>
+                          </table>
+                        </TableWrap>
                       </WeekSection>
                     );
                   })}
@@ -380,16 +467,25 @@ const Dashboard = () => {
                 <SelectionBar>
                   <div>
                     <strong>{selectedInvoices.length} seleccionada(s)</strong>
-                    <span>Total seleccionado: {formatCurrency(selectedTotal)}</span>
+                    <span>Total a solicitar: {formatCurrency(selectedTotal)}</span>
                   </div>
                   <Button
                     type="button"
                     onClick={requestSelectedPayments}
-                    disabled={!selectedInvoices.length || isSubmitting}
+                    disabled={
+                      !selectedInvoices.length
+                      || hasInvalidSelectedAmount
+                      || isSubmitting
+                    }
                   >
                     {isSubmitting ? 'Enviando solicitudes…' : 'Solicitar pago'}
                   </Button>
                 </SelectionBar>
+              )}
+              {canRequestPayments && hasInvalidSelectedAmount && (
+                <Message $error role="status">
+                  Revisá el monto de cada factura seleccionada: debe ser mayor a cero y no superar su saldo.
+                </Message>
               )}
 
               {message && (
@@ -420,6 +516,7 @@ const Dashboard = () => {
                           <th>Proveedor</th>
                           <th>Factura</th>
                           <th>Saldo pendiente</th>
+                          {canRequestPayments && <th>Monto a solicitar</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -430,7 +527,10 @@ const Dashboard = () => {
                                 <input
                                   aria-label={`Seleccionar ${invoiceLabel(invoice)}`}
                                   type="checkbox"
-                                  checked={selectedIds.has(String(invoice.id))}
+                                  checked={Object.prototype.hasOwnProperty.call(
+                                    selectedAmounts,
+                                    String(invoice.id),
+                                  )}
                                   onChange={() => toggleInvoice(invoice.id)}
                                 />
                               )}
@@ -442,6 +542,37 @@ const Dashboard = () => {
                             </td>
                             <td>{invoiceLabel(invoice)}</td>
                             <td>{formatCurrency(invoice.saldo_pendiente)}</td>
+                            {canRequestPayments && (
+                              <td>
+                                {Object.prototype.hasOwnProperty.call(
+                                  selectedAmounts,
+                                  String(invoice.id),
+                                ) ? (
+                                  <>
+                                    <AmountInput
+                                      type="number"
+                                      min="0.01"
+                                      max={Number(invoice.saldo_pendiente)}
+                                      step="0.01"
+                                      value={selectedAmounts[String(invoice.id)]}
+                                      aria-label={`Monto a solicitar para ${invoiceLabel(invoice)}`}
+                                      aria-invalid={
+                                        Number(selectedAmounts[String(invoice.id)]) <= 0
+                                        || Number(selectedAmounts[String(invoice.id)])
+                                          > Number(invoice.saldo_pendiente)
+                                      }
+                                      onChange={(event) => updateRequestedAmount(
+                                        invoice.id,
+                                        event.target.value,
+                                      )}
+                                    />
+                                    <span className="amount-hint">
+                                      Máx. {formatCurrency(invoice.saldo_pendiente)}
+                                    </span>
+                                  </>
+                                ) : '—'}
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>

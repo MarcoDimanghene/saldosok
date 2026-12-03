@@ -83,6 +83,23 @@ export const WeekSection = styled.section`
   border-radius: ${RADIUS.MD};
   background: rgba(0, 0, 0, 0.1);
 
+  ${({ $overdue }) => $overdue && `
+    border-color: rgba(255, 180, 76, 0.2);
+    background: rgba(255, 180, 76, 0.025);
+
+    .week-heading {
+      background: rgba(255, 180, 76, 0.055);
+    }
+
+    .week-heading strong {
+      color: #ffc078;
+    }
+
+    .overdue-row td {
+      background: rgba(255, 180, 76, 0.025);
+    }
+  `}
+
   .week-heading {
     display: grid;
     grid-template-columns: minmax(8rem, 0.7fr) minmax(0, 2fr) minmax(8rem, 0.7fr);
@@ -171,6 +188,46 @@ export const TableWrap = styled.div`
     accent-color: #00e5ff;
     cursor: pointer;
   }
+
+  .amount-hint {
+    display: block;
+    margin-top: 0.25rem;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.72rem;
+  }
+`;
+
+export const AmountInput = styled.input`
+  width: 8.5rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: ${RADIUS.SM};
+  outline: none;
+  background: rgba(0, 0, 0, 0.22);
+  color: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+
+  &:focus {
+    border-color: rgba(0, 229, 255, 0.65);
+  }
+
+  &[aria-invalid='true'] {
+    border-color: rgba(248, 113, 113, 0.65);
+  }
+`;
+
+export const OverdueBadge = styled.span`
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: ${RADIUS.FULL};
+  background: rgba(255, 180, 76, 0.1);
+  color: #ffc078;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 `;
 
 export const SelectionBar = styled.div`
