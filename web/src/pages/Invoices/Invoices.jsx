@@ -80,6 +80,7 @@ const initialPurchaseForm = {
   receiver_id: '',
   concept: '',
   total_amount: '',
+  entry_date: today,
   due_date: today,
 };
 const initialFormalPurchaseForm = {
@@ -267,7 +268,7 @@ const Invoices = () => {
     setPurchaseForm((current) => ({
       ...current,
       supplier_id: supplierId,
-      due_date: addDaysToDate(today, days),
+      due_date: addDaysToDate(current.entry_date, days),
     }));
   };
 
@@ -275,7 +276,15 @@ const Invoices = () => {
     setPendingPaymentDays(days);
     setPurchaseForm((current) => ({
       ...current,
-      due_date: addDaysToDate(today, days),
+      due_date: addDaysToDate(current.entry_date, days),
+    }));
+  };
+
+  const handlePendingEntryDateChange = (entryDate) => {
+    setPurchaseForm((current) => ({
+      ...current,
+      entry_date: entryDate,
+      due_date: addDaysToDate(entryDate, pendingPaymentDays),
     }));
   };
 
@@ -728,6 +737,16 @@ const Invoices = () => {
                       <FormInput id="purchase-amount" type="number" min="0.01" step="0.01" value={purchaseForm.total_amount} onChange={(event) => setPurchaseForm({ ...purchaseForm, total_amount: event.target.value })} required />
                     </FormField>
                     <FormField>
+                      <label htmlFor="purchase-entry-date">Fecha de ingreso</label>
+                      <FormInput
+                        id="purchase-entry-date"
+                        type="date"
+                        value={purchaseForm.entry_date}
+                        onChange={(event) => handlePendingEntryDateChange(event.target.value)}
+                        required
+                      />
+                    </FormField>
+                    <FormField>
                       <label htmlFor="purchase-payment-days">Plazo para pagar (días)</label>
                       <FormInput
                         id="purchase-payment-days"
@@ -1137,6 +1156,14 @@ const Invoices = () => {
                             {formatDateCountdown(invoice.fecha_vencimiento, 'due')}
                           </span>
                         </>
+                      )}
+                      {!invoice.factura_recibida && (
+                        <span>
+                          Fecha de ingreso:{' '}
+                          {formatInvoiceDate(
+                            invoice.fecha_ingreso || invoice.fecha_creacion?.slice(0, 10),
+                          ) || '—'}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell>

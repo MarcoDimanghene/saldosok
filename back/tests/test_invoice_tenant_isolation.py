@@ -22,6 +22,7 @@ from back.models import PurchasePayment, SalesCollection
 from back.schemas.invoices import (
     PurchaseInvoiceComplete,
     PurchaseInvoiceCreate,
+    PurchaseInvoiceResponse,
     PurchasePendingCreate,
     PurchaseInvoiceUpdate,
     SalesInvoiceCreate,
@@ -134,6 +135,25 @@ class InvoiceTenantIsolationTests(unittest.TestCase):
         )
 
         self.assertEqual(purchase.receptor_id, self.local_company.id)
+
+    def test_pending_purchase_stores_and_returns_its_entry_date(self):
+        entry_date = date(2026, 11, 20)
+        purchase = create_pending_purchase(
+            self.session,
+            self.tenant.id,
+            PurchasePendingCreate(
+                supplier_id=self.local_company.id,
+                concept="Servicio sin factura",
+                total_amount=Decimal("100.00"),
+                entry_date=entry_date,
+            ),
+        )
+
+        self.assertEqual(purchase.fecha_ingreso, entry_date)
+        self.assertEqual(
+            PurchaseInvoiceResponse.model_validate(purchase).fecha_ingreso,
+            entry_date,
+        )
 
     def test_sales_debit_note_can_be_created_and_linked_to_its_invoice(self):
         origin = create_sales_invoice(

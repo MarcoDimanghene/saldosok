@@ -41,6 +41,7 @@ class PurchasePendingCreate(BaseModel):
     receiver_id: Optional[int] = None
     concept: str = Field(..., min_length=1, max_length=300)
     total_amount: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
+    entry_date: date = Field(default_factory=date.today)
     due_date: Optional[date] = None
     currency: str = "ARS"
 
@@ -81,6 +82,7 @@ class PurchaseInvoiceResponse(BaseModel):
     nro_factura: Optional[str] = None
     cae: Optional[str] = None
     fecha_emision: Optional[date] = None
+    fecha_ingreso: Optional[date] = None
     fecha_vencimiento: Optional[date] = None
     monto_total: Optional[Decimal] = None
     monto_ajustado: Optional[Decimal] = None

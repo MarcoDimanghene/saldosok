@@ -328,7 +328,9 @@ const AccountMovementsPanel = ({
               />
             </FormField>
             <FormField>
-              <label htmlFor={`account-${direction}-date`}>Fecha</label>
+              <label htmlFor={`account-${direction}-date`}>
+                {isSales ? 'Fecha de ingreso' : 'Fecha de pago'}
+              </label>
               <FormInput
                 id={`account-${direction}-date`}
                 type="date"
@@ -401,7 +403,9 @@ const AccountMovementsPanel = ({
               <AccountMovementCard key={record.id}>
                 <h3>{company?.razon_social || 'Empresa'}</h3>
                 <p>
-                  {isSales ? record.fecha_cobro : record.fecha_pago}
+                  {isSales
+                    ? `Ingreso: ${record.fecha_cobro}`
+                    : `Pago: ${record.fecha_pago}`}
                   {' · '}
                   {currency.format(Number(record.monto) || 0)}
                 </p>

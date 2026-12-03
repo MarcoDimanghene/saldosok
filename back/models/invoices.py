@@ -46,6 +46,7 @@ class PurchaseInvoice(Base):
     nro_factura = Column(String(8))
     cae = Column(String)
     fecha_emision = Column(Date)
+    fecha_ingreso = Column(Date, nullable=False, server_default=func.current_date())
     fecha_vencimiento = Column(Date)
     monto_total = Column(Numeric(15, 2))
     moneda = Column(String, default="ARS")
