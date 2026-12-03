@@ -4,7 +4,7 @@ const defaultApiUrl = import.meta.env.DEV
 
 export const API_URL = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(/\/+$/, '');
 
-export const MAX_USERS_PER_TENANT = 10;
+export const MAX_USERS_PER_TENANT = 20;
 
 export const CONDICIONES_IVA = [
   'Responsable Inscripto',

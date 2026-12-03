@@ -16,6 +16,7 @@ from .users import (
     create_user,
     get_users,
     count_users,
+    count_active_tenant_admins,
     get_user,
     update_user,
     update_user_password,

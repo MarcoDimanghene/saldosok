@@ -89,6 +89,20 @@ export const FormField = styled.div`
   }
 `;
 
+export const CheckboxLabel = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+`;
+
+export const CheckboxInput = styled.input`
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #00e5ff;
+`;
+
 export const FormInput = styled.input`
   width: 100%;
   min-height: 44px;

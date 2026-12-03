@@ -34,7 +34,7 @@ test('navigation paths match the routes rendered by AppRoutes', () => {
     operatingResults: '/operating-results',
     imports: '/imports',
     reports: '/reports',
-    audit: '/users/audit',
+    audit: '/audit',
     paymentRequests: '/payment-requests',
   });
 });

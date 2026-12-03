@@ -44,7 +44,7 @@ def create_user(db: Session, tenant_id: int, user: schemas.UserCreate, hashed_pa
         hashed_password=hashed_password,
         is_active=user.is_active if hasattr(user, "is_active") else True,
         is_email_verified=False,
-        is_tenant_admin=False,
+        is_tenant_admin=user.is_tenant_admin,
         perfil=user.perfil,
         tenant_id=tenant_id,
     )
@@ -75,6 +75,22 @@ def get_users(db: Session, tenant_id: int, skip: int = 0, limit: int = 100):
 # 3b. Contar los usuarios del Tenant para validar su límite
 def count_users(db: Session, tenant_id: int) -> int:
     return db.query(models.User).filter(models.User.tenant_id == tenant_id).count()
+
+
+def count_active_tenant_admins(
+    db: Session,
+    tenant_id: int,
+    excluding_user_id: int | None = None,
+) -> int:
+    query = db.query(models.User).filter(
+        models.User.tenant_id == tenant_id,
+        models.User.is_tenant_admin.is_(True),
+        models.User.is_active.is_(True),
+    )
+    if excluding_user_id is not None:
+        query = query.filter(models.User.id != excluding_user_id)
+    return query.count()
+
 
 # 4. Buscar usuario por ID y Tenant
 def get_user(db: Session, tenant_id: int, user_id: int):

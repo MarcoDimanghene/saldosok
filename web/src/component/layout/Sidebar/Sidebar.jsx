@@ -153,13 +153,17 @@ const Sidebar = () => {
           {hasFullAccess && (
             <NavItem
               as={Link}
-              to={isTenantAdmin ? '/users' : '/users/audit'}
-              $active={isActive('/users')}
-              aria-current={isActive('/users') ? 'page' : undefined}
-              title="Usuario"
+              to={isTenantAdmin ? '/users' : '/audit'}
+              $active={isTenantAdmin
+                ? (isActive('/users') || location.pathname === '/audit')
+                : isActive('/audit')}
+              aria-current={isTenantAdmin
+                ? (isActive('/users') || location.pathname === '/audit' ? 'page' : undefined)
+                : (isActive('/audit') ? 'page' : undefined)}
+              title={isTenantAdmin ? 'Usuarios' : 'Auditoría'}
             >
               <TbUsers aria-hidden="true" />
-              <NavLabel>Usuario</NavLabel>
+              <NavLabel>{isTenantAdmin ? 'Usuarios' : 'Auditoría'}</NavLabel>
             </NavItem>
           )}
           {hasFullAccess && (

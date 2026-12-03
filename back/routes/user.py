@@ -24,7 +24,7 @@ def create_user_for_tenant(
     current_user: models.User = Depends(get_current_tenant_admin)
 ):
     """Crea un usuario dentro del Tenant activo, hasta el máximo permitido."""
-    if user.is_active is False:
+    if user.is_active is not True:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="No se puede invitar una cuenta inactiva. Crea la cuenta activa y desactívala después.",
@@ -148,6 +148,16 @@ def update_user_by_id(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Selecciona un perfil de acceso válido.",
         )
+    if "is_tenant_admin" in user_update.model_fields_set and user_update.is_tenant_admin is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Selecciona un nivel de acceso válido.",
+        )
+    if "is_active" in user_update.model_fields_set and user_update.is_active is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Selecciona un estado válido para la cuenta.",
+        )
     if "email" in user_update.model_fields_set and not user_update.email:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -157,6 +167,41 @@ def update_user_by_id(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="El nombre de usuario no puede estar vacío.",
+        )
+
+    target_user = crud.get_user(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        user_id=user_id,
+    )
+    if not target_user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+
+    update_data = user_update.model_dump(exclude_unset=True)
+    if target_user.id == current_user.id and (
+        update_data.get("is_tenant_admin") is False
+        or update_data.get("is_active") is False
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No podés quitarte el acceso de administrador ni desactivar tu propia cuenta.",
+        )
+
+    remains_admin = update_data.get("is_tenant_admin", target_user.is_tenant_admin)
+    remains_active = update_data.get("is_active", target_user.is_active)
+    if (
+        target_user.is_tenant_admin
+        and target_user.is_active
+        and (not remains_admin or not remains_active)
+        and crud.count_active_tenant_admins(
+            db,
+            current_user.tenant_id,
+            excluding_user_id=target_user.id,
+        ) == 0
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El espacio de trabajo debe conservar al menos un administrador activo.",
         )
 
     existing = db.query(models.User).filter(
@@ -212,6 +257,27 @@ def delete_user_by_id(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No podés eliminar tu propia cuenta de usuario activo."
+        )
+
+    target_user = crud.get_user(
+        db=db,
+        tenant_id=current_user.tenant_id,
+        user_id=user_id,
+    )
+    if not target_user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    if (
+        target_user.is_tenant_admin
+        and target_user.is_active
+        and crud.count_active_tenant_admins(
+            db,
+            current_user.tenant_id,
+            excluding_user_id=target_user.id,
+        ) == 0
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se puede eliminar el último administrador activo del espacio de trabajo.",
         )
 
     deleted = crud.delete_user(db=db, tenant_id=current_user.tenant_id, user_id=user_id)

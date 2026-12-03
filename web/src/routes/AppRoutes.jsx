@@ -50,12 +50,27 @@ const AppRoutes = () => (
         <Route
           path="/users/*"
           element={(
+            <ProtectedRoute usersAdminOnly>
+              <Users />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="/users/audit"
+          element={(
+            <ProtectedRoute fullAccessOnly>
+              <Navigate to="/audit" replace />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="/audit"
+          element={(
             <ProtectedRoute fullAccessOnly>
               <Users />
             </ProtectedRoute>
           )}
         />
-        <Route path="/audit" element={<Navigate to="/users/audit" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>

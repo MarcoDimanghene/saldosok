@@ -6,7 +6,7 @@ from .. import models, schemas
 # CRUD TENANTS
 # ==========================================
 
-MAX_USERS_PER_TENANT = 10
+MAX_USERS_PER_TENANT = 20
 
 # 1. Buscar tenant por CUIT (Útil para validación previa a la creación)
 def get_tenant_by_cuit(db: Session, cuit: str) -> Optional[models.Tenant]:

@@ -10,7 +10,13 @@ from back import models
 from back.crud.tenants import create_tenant_with_admin
 from back.crud.users import create_user
 from back.routes.tenants import router as tenants_router, update_current_tenant
-from back.routes.user import create_user_for_tenant, resend_user_invitation, update_user_password
+from back.routes.user import (
+    create_user_for_tenant,
+    delete_user_by_id,
+    resend_user_invitation,
+    update_user_by_id,
+    update_user_password,
+)
 from back.schemas.tenants import TenantRegister, TenantUpdate
 from back.schemas.user import UserCreate, UserPasswordUpdate, UserUpdate
 from database.database import Base, get_db
@@ -59,9 +65,9 @@ class TenantAdminTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
 
-    def test_public_user_schemas_cannot_assign_admin_roles(self):
-        self.assertNotIn("is_tenant_admin", UserCreate.model_fields)
-        self.assertNotIn("is_tenant_admin", UserUpdate.model_fields)
+    def test_tenant_admin_user_schemas_can_assign_admin_but_not_superadmin_roles(self):
+        self.assertIn("is_tenant_admin", UserCreate.model_fields)
+        self.assertIn("is_tenant_admin", UserUpdate.model_fields)
         self.assertNotIn("is_superadmin", UserCreate.model_fields)
         self.assertNotIn("is_superadmin", UserUpdate.model_fields)
 
@@ -181,6 +187,118 @@ class TenantAdminTests(unittest.TestCase):
         self.assertTrue(created.hashed_password)
         self.assertIn("ya puede iniciar sesión", result["message"])
         self.assertTrue(verify_password("member-secret", created.hashed_password))
+
+    def test_tenant_admin_can_create_and_promote_other_admins(self):
+        tenant = models.Tenant()
+        self.session.add(tenant)
+        self.session.flush()
+        admin = models.User(
+            username="admin-principal",
+            email="admin-principal@example.com",
+            hashed_password="hash",
+            tenant_id=tenant.id,
+            is_tenant_admin=True,
+        )
+        member = models.User(
+            username="miembro-promocion",
+            email="miembro-promocion@example.com",
+            hashed_password="hash",
+            tenant_id=tenant.id,
+        )
+        self.session.add_all([admin, member])
+        self.session.commit()
+
+        created = create_user_for_tenant(
+            UserCreate(
+                nombre="Segundo administrador",
+                username="segundoadmin",
+                email="segundoadmin@example.com",
+                password="member-secret",
+                is_tenant_admin=True,
+            ),
+            self.session,
+            admin,
+        )
+        self.assertTrue(created["user"].is_tenant_admin)
+
+        promoted = update_user_by_id(
+            member.id,
+            UserUpdate(is_tenant_admin=True),
+            self.session,
+            admin,
+        )
+        self.assertTrue(promoted.is_tenant_admin)
+
+        demoted = update_user_by_id(
+            member.id,
+            UserUpdate(is_tenant_admin=False),
+            self.session,
+            admin,
+        )
+        self.assertFalse(demoted.is_tenant_admin)
+
+    def test_last_active_admin_cannot_be_demoted_or_deactivated(self):
+        tenant = models.Tenant()
+        self.session.add(tenant)
+        self.session.flush()
+        admin = models.User(
+            username="ultimo-admin",
+            email="ultimo-admin@example.com",
+            hashed_password="hash",
+            tenant_id=tenant.id,
+            is_tenant_admin=True,
+        )
+        self.session.add(admin)
+        self.session.commit()
+
+        for update in (
+            UserUpdate(is_tenant_admin=False),
+            UserUpdate(is_active=False),
+        ):
+            with self.assertRaises(HTTPException) as error:
+                update_user_by_id(admin.id, update, self.session, admin)
+            self.assertEqual(error.exception.status_code, 400)
+
+        with self.assertRaises(HTTPException) as delete_error:
+            delete_user_by_id(admin.id, self.session, admin)
+        self.assertEqual(delete_error.exception.status_code, 400)
+
+    def test_account_status_cannot_be_null_when_creating_or_updating_users(self):
+        tenant = models.Tenant()
+        self.session.add(tenant)
+        self.session.flush()
+        admin = models.User(
+            username="admin-estado",
+            email="admin-estado@example.com",
+            hashed_password="hash",
+            tenant_id=tenant.id,
+            is_tenant_admin=True,
+        )
+        self.session.add(admin)
+        self.session.commit()
+
+        with self.assertRaises(HTTPException) as create_error:
+            create_user_for_tenant(
+                UserCreate(
+                    nombre="Cuenta sin estado",
+                    username="estado-nulo",
+                    email="estado-nulo@example.com",
+                    password="member-secret",
+                    is_active=None,
+                ),
+                self.session,
+                admin,
+            )
+        self.assertEqual(create_error.exception.status_code, 422)
+
+        with self.assertRaises(HTTPException) as update_error:
+            update_user_by_id(
+                admin.id,
+                UserUpdate(is_active=None),
+                self.session,
+                admin,
+            )
+        self.assertEqual(update_error.exception.status_code, 422)
 
     def test_tenant_admin_can_change_a_user_password_without_exposing_it(self):
         tenant = models.Tenant()
@@ -319,7 +437,7 @@ class TenantAdminTests(unittest.TestCase):
 
         self.assertEqual(error.exception.status_code, 410)
 
-    def test_tenant_maximum_is_ten_users_including_the_owner(self):
+    def test_tenant_maximum_is_twenty_users_including_the_owner(self):
         tenant = models.Tenant()
         self.session.add(tenant)
         self.session.flush()
@@ -337,7 +455,7 @@ class TenantAdminTests(unittest.TestCase):
                 hashed_password="hash",
                 tenant_id=tenant.id,
             )
-            for index in range(9)
+            for index in range(19)
         ]
         self.session.add_all([admin, *members])
         self.session.commit()
@@ -355,7 +473,7 @@ class TenantAdminTests(unittest.TestCase):
             )
 
         self.assertEqual(error.exception.status_code, 400)
-        self.assertIn("máximo de 10 usuarios", error.exception.detail)
+        self.assertIn("máximo de 20 usuarios", error.exception.detail)
 
 
 if __name__ == "__main__":

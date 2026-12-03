@@ -91,7 +91,7 @@ export const ROUTE_MAP = {
   operatingResults: '/operating-results',
   imports: '/imports',
   reports: '/reports',
-  audit: '/users/audit',
+  audit: '/audit',
   paymentRequests: '/payment-requests',
 };
 

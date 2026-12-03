@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { MAX_USERS_PER_TENANT } from '../../config/appConfig';
 import { useAuth } from '../../hook/useAuth';
 import AuditLog from '../Audit/AuditLog';
@@ -12,6 +12,8 @@ import {
 } from '../../services/userService';
 import {
   ContentGrid,
+  CheckboxInput,
+  CheckboxLabel,
   FormField,
   FormInput,
   ModuleTab,
@@ -29,7 +31,14 @@ import {
   UserRow,
 } from './Users.styles';
 
-const initialForm = { nombre: '', username: '', email: '', password: '', perfil: 'venta' };
+const initialForm = {
+  nombre: '',
+  username: '',
+  email: '',
+  password: '',
+  perfil: 'venta',
+  is_tenant_admin: false,
+};
 const profileLabels = {
   venta: 'Venta',
   compra: 'Compra',
@@ -41,7 +50,7 @@ const Users = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const isTenantAdmin = Boolean(currentUser?.is_tenant_admin);
-  const isAuditPage = location.pathname.endsWith('/audit');
+  const isAuditPage = location.pathname === '/audit';
   const [users, setUsers] = useState([]);
   const [form, setForm] = useState(initialForm);
   const [passwords, setPasswords] = useState({});
@@ -116,6 +125,7 @@ const Users = () => {
         email: form.email.trim(),
         password: form.password,
         perfil: form.perfil,
+        is_tenant_admin: form.is_tenant_admin,
       });
       setForm(initialForm);
       setMessage({ error: false, text: result.message || 'El usuario se creó correctamente.' });
@@ -172,6 +182,26 @@ const Users = () => {
     }
   };
 
+  const handleAdminChange = async (account) => {
+    const promote = !account.is_tenant_admin;
+    if (
+      promote
+      && !window.confirm(`¿Dar acceso de administrador a ${account.nombre || account.username}?`)
+    ) return;
+
+    setMessage(null);
+    try {
+      await updateUser(account.id, { is_tenant_admin: promote });
+      setMessage({
+        error: false,
+        text: promote ? 'El usuario ahora es administrador.' : 'Se quitó el acceso de administrador.',
+      });
+      await loadUsers();
+    } catch (error) {
+      setMessage({ error: true, text: error.message || 'No se pudo actualizar el acceso.' });
+    }
+  };
+
   const handleDelete = async (account) => {
     if (!window.confirm(`¿Eliminar a ${account.nombre || account.username}?`)) return;
 
@@ -184,10 +214,6 @@ const Users = () => {
       setMessage({ error: true, text: error.message || 'No se pudo eliminar el usuario.' });
     }
   };
-
-  if (!isTenantAdmin && !isAuditPage) {
-    return <Navigate to="/users/audit" replace />;
-  }
 
   return (
     <>
@@ -214,7 +240,7 @@ const Users = () => {
             type="button"
             $active={isAuditPage}
             aria-current={isAuditPage ? 'page' : undefined}
-            onClick={() => navigate('/users/audit')}
+            onClick={() => navigate('/audit')}
           >
             Auditoría
           </ModuleTab>
@@ -297,6 +323,17 @@ const Users = () => {
               </FormInput>
               <span>Analista accede a todos los módulos excepto a la administración de usuarios.</span>
             </FormField>
+            <CheckboxLabel>
+              <CheckboxInput
+                type="checkbox"
+                checked={form.is_tenant_admin}
+                onChange={(event) => setForm({
+                  ...form,
+                  is_tenant_admin: event.target.checked,
+                })}
+              />
+              Crear como administrador
+            </CheckboxLabel>
             <PrimaryButton
               type="submit"
               disabled={atLimit || isSubmitting || isLoading}
@@ -359,6 +396,16 @@ const Users = () => {
                           Eliminar
                         </SecondaryButton>
                       </>
+                    )}
+                    {account.id !== currentUser?.id && (
+                      <SecondaryButton
+                        type="button"
+                        onClick={() => handleAdminChange(account)}
+                      >
+                        {account.is_tenant_admin
+                          ? 'Quitar administrador'
+                          : 'Promover a administrador'}
+                      </SecondaryButton>
                     )}
                     <FormInput
                       type="password"

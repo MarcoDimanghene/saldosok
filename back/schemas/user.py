@@ -20,6 +20,7 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     email: EmailStr
     password: str = Field(..., min_length=6, max_length=128)
+    is_tenant_admin: bool = False
 
 
 # 3. Schema para Actualizar Usuario (Entrada opcional)
@@ -30,6 +31,7 @@ class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
     is_active: Optional[bool] = None
     perfil: Optional[Literal["venta", "compra", "analista"]] = None
+    is_tenant_admin: Optional[bool] = None
 
 
 class UserPasswordUpdate(BaseModel):
