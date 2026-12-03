@@ -43,83 +43,6 @@ export const HeaderActions = styled.div`
   gap: 0.75rem;
 `;
 
-export const SummaryGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-
-  @media (max-width: 1100px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  @media (max-width: 480px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
-export const MetricCard = styled(Card)`
-  position: relative;
-  min-width: 0;
-  padding: 1.25rem;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: ${COLORS.PRIMARY_CONTAINER};
-  color: ${COLORS.SURFACE_CARD};
-
-  > span:last-child {
-    color: rgba(255, 255, 255, 0.65);
-    font-size: 0.82rem;
-  }
-`;
-
-export const MetricIcon = styled.div`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.35rem;
-  height: 2.35rem;
-  margin-bottom: 1rem;
-  border-radius: ${RADIUS.MD};
-  background: ${({ $tone }) => (
-    $tone === 'warning' ? 'rgba(255, 180, 76, 0.12)'
-      : $tone === 'muted' ? 'rgba(164, 214, 76, 0.12)'
-        : 'rgba(0, 229, 255, 0.12)'
-  )};
-  color: ${({ $tone }) => (
-    $tone === 'warning' ? '#ffb44c'
-      : $tone === 'muted' ? '#a4d64c'
-        : '#00e5ff'
-  )};
-  font-size: 1.25rem;
-`;
-
-export const MetricLabel = styled.span`
-  display: block;
-  margin-bottom: 0.45rem;
-  color: rgba(255, 255, 255, 0.68);
-  font-size: 0.82rem;
-`;
-
-export const MetricValue = styled.strong`
-  display: block;
-  margin-bottom: 0.55rem;
-  overflow-wrap: anywhere;
-  color: #ffffff;
-  font-size: clamp(1.25rem, 2vw, 1.75rem);
-  font-variant-numeric: tabular-nums;
-`;
-
-export const TwoColumnGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
-  margin-bottom: 1.25rem;
-
-  @media (max-width: 900px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
 export const DashboardCard = styled(Card)`
   min-width: 0;
   margin-bottom: 1.25rem;
@@ -128,10 +51,6 @@ export const DashboardCard = styled(Card)`
   border-radius: ${RADIUS.LG};
   background: ${COLORS.PRIMARY_CONTAINER};
   color: ${COLORS.SURFACE_CARD};
-
-  ${TwoColumnGrid} & {
-    margin-bottom: 0;
-  }
 `;
 
 export const SectionHeading = styled.div`
@@ -152,84 +71,151 @@ export const SectionTitle = styled.h2`
   font-size: 1.05rem;
 `;
 
-export const PartnerList = styled.ul`
+export const WeekList = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
-  list-style: none;
+  gap: 0.8rem;
 `;
 
-export const PartnerRow = styled.li`
+export const WeekSection = styled.section`
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: ${RADIUS.MD};
+  background: rgba(0, 0, 0, 0.1);
+
+  .week-heading {
+    display: grid;
+    grid-template-columns: minmax(8rem, 0.7fr) minmax(0, 2fr) minmax(8rem, 0.7fr);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.9rem 1rem;
+    background: rgba(255, 255, 255, 0.035);
+
+    strong {
+      color: #00e5ff;
+      font-size: 0.92rem;
+    }
+
+    span {
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 0.82rem;
+    }
+
+    b {
+      justify-self: end;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 600px) {
+      grid-template-columns: 1fr auto;
+
+      span {
+        grid-column: 1;
+      }
+
+      b {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+      }
+    }
+  }
+
+  .week-empty {
+    padding: 0.85rem 1rem;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 0.84rem;
+  }
+`;
+
+export const TableWrap = styled.div`
+  width: 100%;
+  overflow-x: auto;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  th,
+  td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    white-space: nowrap;
+  }
+
+  th {
+    color: rgba(255, 255, 255, 0.56);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  td {
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 0.86rem;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tbody td:last-child {
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type='checkbox'] {
+    width: 1rem;
+    height: 1rem;
+    accent-color: #00e5ff;
+    cursor: pointer;
+  }
+`;
+
+export const SelectionBar = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(0, 229, 255, 0.18);
+  border-radius: ${RADIUS.MD};
+  background: rgba(0, 229, 255, 0.055);
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 1rem;
+  }
+
+  strong {
+    color: #fff;
+  }
+
+  span {
+    color: rgba(255, 255, 255, 0.68);
+    font-variant-numeric: tabular-nums;
+  }
+`;
+
+export const Pagination = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.85rem 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 1rem;
 
-  &:last-child {
-    border-bottom: 0;
+  > span {
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 0.85rem;
   }
 
-  > span:first-child {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    color: rgba(255, 255, 255, 0.75);
-    font-size: 0.9rem;
-  }
-`;
-
-export const PartnerAmount = styled.strong`
-  flex-shrink: 0;
-  color: #ffffff;
-  font-variant-numeric: tabular-nums;
-`;
-
-export const ProgressTrack = styled.div`
-  height: 5px;
-  overflow: hidden;
-  margin: 0.15rem 0 0.5rem;
-  border-radius: ${RADIUS.FULL};
-  background: rgba(255, 255, 255, 0.1);
-
-  span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: #00e5ff;
-    transition: width 0.25s ease;
-  }
-`;
-
-export const UpcomingGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.85rem;
-
-  @media (max-width: 700px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
-export const UpcomingItem = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  min-width: 0;
-  padding: 1rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: ${RADIUS.MD};
-  background: rgba(0, 0, 0, 0.12);
-
-  strong {
-    color: #00e5ff;
-    font-size: 0.9rem;
-  }
-
-  span {
-    color: rgba(255, 255, 255, 0.72);
-    font-size: 0.82rem;
-    overflow-wrap: anywhere;
+  > div {
+    display: flex;
+    gap: 0.5rem;
   }
 `;
 
@@ -259,4 +245,18 @@ export const ErrorMessage = styled.div`
   border-radius: ${RADIUS.MD};
   background: rgba(127, 29, 29, 0.22);
   color: #fecaca;
+`;
+
+export const Message = styled.div`
+  margin-bottom: 1rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid ${({ $error }) => (
+    $error ? 'rgba(248, 113, 113, 0.3)' : 'rgba(74, 222, 128, 0.25)'
+  )};
+  border-radius: ${RADIUS.MD};
+  background: ${({ $error }) => (
+    $error ? 'rgba(127, 29, 29, 0.22)' : 'rgba(20, 83, 45, 0.2)'
+  )};
+  color: ${({ $error }) => ($error ? '#fecaca' : '#bbf7d0')};
+  font-size: 0.9rem;
 `;
