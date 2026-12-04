@@ -1124,16 +1124,20 @@ const Invoices = () => {
                     <TableCell>
                       <InvoiceRowHeading>
                         <div>
-                          <strong>{invoice.numero_interno || `Compra ${invoice.id}`}</strong>
-                          <span>
+                          <strong>
                             {invoice.factura_recibida
                               ? `${INVOICE_TYPE_LABELS[invoice.tipo_comprobante] || 'Factura'} ${invoiceNumberLabel(invoice)}`
                               : 'Factura formal pendiente'}
+                          </strong>
+                          <span>
+                            Comprobante interno: {invoice.numero_interno || `Compra ${invoice.id}`}
                           </span>
                         </div>
                         <InvoiceViewButton
                           type="button"
-                          aria-label={`Ver detalle de compra ${invoice.numero_interno || invoiceNumberLabel(invoice)}`}
+                          aria-label={`Ver detalle de compra ${invoice.factura_recibida
+                            ? invoiceNumberLabel(invoice)
+                            : `pendiente, comprobante interno ${invoice.numero_interno || invoice.id}`}`}
                           title="Ver detalle de compra"
                           onClick={() => setSelectedInvoice({
                             direction: 'purchases',

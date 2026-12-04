@@ -59,10 +59,11 @@ const InvoiceDetailsDialog = ({
   const [paymentRequestMessage, setPaymentRequestMessage] = useState(null);
   const isSales = direction === 'sales';
   const isPurchaseUser = !hasFullAccess && user?.perfil === 'compra';
+  const isPendingPurchase = !isSales && invoice.factura_recibida === false;
   const isFormalPurchase = isSales || invoice.factura_recibida;
   const invoiceType = INVOICE_TYPE_LABELS[invoice.tipo_comprobante] || 'Factura';
-  const title = invoice.factura_recibida === false
-    ? invoice.numero_interno || `Compra ${invoice.id}`
+  const title = isPendingPurchase
+    ? 'Factura formal pendiente'
     : `${invoiceType} ${invoiceNumberLabel(invoice)}`;
   const relatedInvoices = isSales ? salesInvoices : purchaseInvoices;
   const isNote = ['nota_credito', 'nota_debito'].includes(invoice.tipo_comprobante);
@@ -190,6 +191,11 @@ const InvoiceDetailsDialog = ({
           <div>
             <h2 id="invoice-details-title">{title}</h2>
             <span>{invoiceType} · {isSales ? 'Venta' : 'Compra'}</span>
+            {!isSales && (
+              <span>
+                Comprobante interno: {invoice.numero_interno || `Compra ${invoice.id}`}
+              </span>
+            )}
           </div>
           <Button type="button" $variant="secondary" onClick={() => dialogRef.current?.close()}>
             Cerrar
