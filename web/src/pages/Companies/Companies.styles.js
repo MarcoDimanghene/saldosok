@@ -46,6 +46,17 @@ export const Form = styled.form`
   gap: 1rem;
 `;
 
+export const CompanyFilters = styled.div`
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 1.25rem;
+
+  @media (max-width: 560px) {
+    grid-template-columns: 1fr;
+  }
+`;
+
 export const FormField = styled.div`
   display: flex;
   flex-direction: column;

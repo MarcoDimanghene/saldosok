@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { TbBuilding, TbBuildingStore, TbDeviceFloppy, TbEdit, TbPlus, TbX } from 'react-icons/tb';
 import { Button } from '../../component/ui/UIComponents';
@@ -8,6 +8,7 @@ import { CONDICIONES_IVA } from '../../config/appConfig';
 import { fetchCompanies } from '../../store';
 import {
   CompanyGrid,
+  CompanyFilters,
   CompanyItem,
   CompanyList,
   CompanyName,
@@ -35,6 +36,12 @@ const initialForm = {
   is_issuer: false,
 };
 
+const normalizeSearchText = (value) => String(value || '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLocaleLowerCase()
+  .trim();
+
 const Companies = () => {
   const dispatch = useDispatch();
   const { user } = useAuth();
@@ -45,11 +52,34 @@ const Companies = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState(null);
   const [editingCompanyId, setEditingCompanyId] = useState(null);
+  const [filters, setFilters] = useState({
+    name: '',
+    role: '',
+    locality: '',
+    province: '',
+  });
   const portfolioCompanies = isSalesUser
     ? companies.filter((company) => company.es_cliente)
     : isPurchaseUser
       ? companies.filter((company) => company.es_proveedor)
       : companies;
+  const filteredCompanies = useMemo(() => portfolioCompanies.filter((company) => {
+    const roles = [
+      company.es_cliente && 'cliente',
+      company.es_proveedor && 'proveedor',
+      company.es_emisor && 'emisor',
+    ].filter(Boolean);
+
+    return (
+      normalizeSearchText(company.razon_social).includes(normalizeSearchText(filters.name))
+      && (
+        !filters.role
+        || (filters.role === 'sin_rol' ? roles.length === 0 : roles.includes(filters.role))
+      )
+      && normalizeSearchText(company.localidad).includes(normalizeSearchText(filters.locality))
+      && normalizeSearchText(company.provincia).includes(normalizeSearchText(filters.province))
+    );
+  }), [filters, portfolioCompanies]);
 
   const loadCompanies = useCallback(async () => {
     await dispatch(fetchCompanies({ force: true }));
@@ -329,11 +359,55 @@ const Companies = () => {
           <h2>
             {isSalesUser ? 'Clientes registrados' : isPurchaseUser ? 'Proveedores registrados' : 'Empresas y emisoras registradas'}
           </h2>
+          <CompanyFilters aria-label="Filtros de empresas">
+            <FormField>
+              <label htmlFor="company-filter-name">Nombre</label>
+              <FormInput
+                id="company-filter-name"
+                type="search"
+                value={filters.name}
+                onChange={(event) => setFilters({ ...filters, name: event.target.value })}
+              />
+            </FormField>
+            <FormField>
+              <label htmlFor="company-filter-role">Rol</label>
+              <FormInput
+                as="select"
+                id="company-filter-role"
+                value={filters.role}
+                onChange={(event) => setFilters({ ...filters, role: event.target.value })}
+              >
+                <option value="">Todos los roles</option>
+                <option value="cliente">Cliente</option>
+                <option value="proveedor">Proveedor</option>
+                <option value="emisor">Emisor</option>
+                <option value="sin_rol">Sin rol asignado</option>
+              </FormInput>
+            </FormField>
+            <FormField>
+              <label htmlFor="company-filter-locality">Localidad</label>
+              <FormInput
+                id="company-filter-locality"
+                type="search"
+                value={filters.locality}
+                onChange={(event) => setFilters({ ...filters, locality: event.target.value })}
+              />
+            </FormField>
+            <FormField>
+              <label htmlFor="company-filter-province">Provincia</label>
+              <FormInput
+                id="company-filter-province"
+                type="search"
+                value={filters.province}
+                onChange={(event) => setFilters({ ...filters, province: event.target.value })}
+              />
+            </FormField>
+          </CompanyFilters>
           {status === 'idle' || status === 'loading' ? (
             <p role="status">Cargando empresas…</p>
-          ) : portfolioCompanies.length ? (
+          ) : filteredCompanies.length ? (
             <CompanyList>
-              {portfolioCompanies.map((company) => {
+              {filteredCompanies.map((company) => {
                 const roles = [
                   company.es_cliente && 'Cliente',
                   company.es_proveedor && 'Proveedor',
@@ -377,7 +451,11 @@ const Companies = () => {
               })}
             </CompanyList>
           ) : (
-            <p>Todavía no hay empresas registradas.</p>
+            <p>
+              {portfolioCompanies.length
+                ? 'No hay empresas que coincidan con los filtros.'
+                : 'Todavía no hay empresas registradas.'}
+            </p>
           )}
         </Panel>
       </CompanyGrid>
