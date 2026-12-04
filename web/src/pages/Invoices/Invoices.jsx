@@ -1240,14 +1240,14 @@ const Invoices = () => {
                               Solicitar pago
                             </Button>
                           )}
-                        {!invoice.factura_recibida && (
+                        {!hasFullAccess && !invoice.factura_recibida && (
                           <Button type="button" $variant="secondary" onClick={() => {
                             setFormalizing(formalizing?.id === invoice.id ? null : invoice);
                           }}>
                             <TbFileInvoice aria-hidden="true" /> Completar factura
                           </Button>
                         )}
-                        {formalizing?.id === invoice.id && (
+                        {!hasFullAccess && formalizing?.id === invoice.id && (
                           <ActionForm onSubmit={(event) => handleCompletePurchase(event, invoice.id)}>
                             <FormInput as="select" name="letter" aria-label="Letra" required>
                               {INVOICE_LETTERS.map((letter) => (

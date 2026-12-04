@@ -74,14 +74,7 @@ def search_invoices_by_number(digits: str, db: Session = Depends(get_db), curren
 #Editar actualizar
 @router.patch("/sales/{invoice_id}", response_model=schemas.SalesInvoiceResponse)
 def update_sales_invoice_route(invoice_id: int, invoice: schemas.SalesInvoiceUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_sales_user)):
-  if (
-    not is_tenant_admin_or_analyst(current_user)
-    and {"tipo_comprobante", "factura_origen_id"}.intersection(invoice.model_fields_set)
-  ):
-    raise HTTPException(
-      status_code=status.HTTP_403_FORBIDDEN,
-      detail="El tipo y el origen de la factura no se pueden cambiar.",
-    )
+  _validate_invoice_update_permissions(invoice, current_user, "estimated_payment_date")
   db_s_invoice = invoices.update_sales_invoice(db=db, tenant_id=current_user.tenant_id, invoice_id=invoice_id, invoice_update=invoice)
   if db_s_invoice is None:
     raise HTTPException(
@@ -163,6 +156,29 @@ def create_pending_purchase_invoice(
   )
 
 
+def _validate_invoice_update_permissions(invoice, current_user: models.User, date_field: str):
+  if is_tenant_admin_or_analyst(current_user):
+    allowed_fields = {
+      "letter",
+      "point_of_sale",
+      "invoice_number",
+      "issue_date",
+      date_field,
+    }
+    if invoice.model_fields_set - allowed_fields:
+      raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Los administradores y analistas solo pueden modificar el número y las fechas del comprobante.",
+      )
+    return
+
+  if {"tipo_comprobante", "factura_origen_id"}.intersection(invoice.model_fields_set):
+    raise HTTPException(
+      status_code=status.HTTP_403_FORBIDDEN,
+      detail="El tipo y el origen de la factura no se pueden cambiar.",
+    )
+
+
 @router.put(
   "/purchase/{invoice_id}/formal-invoice",
   response_model=schemas.PurchaseInvoiceResponse,
@@ -173,6 +189,11 @@ def complete_pending_purchase_invoice(
   db: Session = Depends(get_db),
   current_user: models.User = Depends(get_current_purchase_user),
 ):
+  if is_tenant_admin_or_analyst(current_user):
+    raise HTTPException(
+      status_code=status.HTTP_403_FORBIDDEN,
+      detail="Los administradores y analistas no pueden completar facturas pendientes.",
+    )
   return invoices.complete_pending_purchase(
     db=db,
     tenant_id=current_user.tenant_id,
@@ -191,14 +212,7 @@ def purchase_invoices_search_number(digits: str, db: Session = Depends(get_db), 
 # Editar
 @router.patch("/purchase/{invoice_id}", response_model=schemas.PurchaseInvoiceResponse)
 def update_purchase_invoice_route(invoice_id: int, invoice: schemas.PurchaseInvoiceUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_purchase_user)):
-  if (
-    not is_tenant_admin_or_analyst(current_user)
-    and {"tipo_comprobante", "factura_origen_id"}.intersection(invoice.model_fields_set)
-  ):
-    raise HTTPException(
-      status_code=status.HTTP_403_FORBIDDEN,
-      detail="El tipo y el origen de la factura no se pueden cambiar.",
-    )
+  _validate_invoice_update_permissions(invoice, current_user, "due_date")
   db_p_invoice = invoices.update_purchase_invoice(db=db, tenant_id=current_user.tenant_id, invoice_id=invoice_id, invoice_update=invoice)
   if db_p_invoice is None:
     raise HTTPException(

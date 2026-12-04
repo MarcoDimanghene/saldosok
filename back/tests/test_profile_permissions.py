@@ -1,11 +1,16 @@
 import unittest
+from datetime import date
 from types import SimpleNamespace
 
 from fastapi import HTTPException
 
 from back import schemas
 from back.routes.companies import _validate_company_creation
-from back.routes.invoices import router as invoices_router
+from back.routes.invoices import (
+    _validate_invoice_update_permissions,
+    complete_pending_purchase_invoice,
+    router as invoices_router,
+)
 from back.routes.payments import router as payments_router
 from back.routes.user import router as users_router
 from database.security import (
@@ -102,6 +107,67 @@ class ProfilePermissionTests(unittest.TestCase):
                 users_router, "/users/", get_current_tenant_admin
             )
         )
+
+    def test_admin_and_analyst_can_only_update_invoice_numbers_and_dates(self):
+        sales_update = schemas.SalesInvoiceUpdate(
+            letter="B",
+            point_of_sale=2,
+            invoice_number=45,
+            issue_date=date.today(),
+            estimated_payment_date=date.today(),
+        )
+        purchase_update = schemas.PurchaseInvoiceUpdate(
+            letter="B",
+            point_of_sale=2,
+            invoice_number=45,
+            issue_date=date.today(),
+            due_date=date.today(),
+        )
+
+        for role in ("analista", "venta"):
+            self.user.perfil = role
+            self.user.is_tenant_admin = role == "venta"
+            _validate_invoice_update_permissions(
+                sales_update, self.user, "estimated_payment_date"
+            )
+            _validate_invoice_update_permissions(
+                purchase_update, self.user, "due_date"
+            )
+
+            with self.assertRaises(HTTPException) as error:
+                _validate_invoice_update_permissions(
+                    schemas.SalesInvoiceUpdate(total_amount=100),
+                    self.user,
+                    "estimated_payment_date",
+                )
+            self.assertEqual(error.exception.status_code, 403)
+
+    def test_non_admin_invoice_updates_still_cannot_change_type_or_origin(self):
+        self.user.perfil = "venta"
+
+        with self.assertRaises(HTTPException) as error:
+            _validate_invoice_update_permissions(
+                schemas.SalesInvoiceUpdate(tipo_comprobante="nota_debito"),
+                self.user,
+                "estimated_payment_date",
+            )
+
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_admin_and_analyst_cannot_complete_pending_purchase_invoice(self):
+        self.user.perfil = "analista"
+        data = schemas.PurchaseInvoiceComplete(
+            letter="A",
+            point_of_sale=1,
+            invoice_number=1,
+            issue_date=date.today(),
+            total_amount=100,
+        )
+
+        with self.assertRaises(HTTPException) as error:
+            complete_pending_purchase_invoice(1, data, None, self.user)
+
+        self.assertEqual(error.exception.status_code, 403)
 
     def test_sales_and_purchase_profiles_can_create_only_their_company_type(self):
         customer = schemas.CompanyCreate(

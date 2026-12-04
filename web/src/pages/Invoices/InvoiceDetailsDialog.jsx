@@ -84,6 +84,9 @@ const InvoiceDetailsDialog = ({
 
   const startEditingInvoice = () => {
     setInvoiceEdit({
+      letter: invoice.letra || '',
+      pointOfSale: invoice.punto_venta || '',
+      invoiceNumber: invoice.nro_factura || '',
       issueDate: invoice.fecha_emision || '',
       dueDate: isSales
         ? invoice.fecha_pago_approx || ''
@@ -100,8 +103,14 @@ const InvoiceDetailsDialog = ({
     setInvoiceEditSaving(true);
     try {
       const updateData = {
+        ...(hasFullAccess
+          ? {
+            letter: invoiceEdit.letter,
+            point_of_sale: invoiceEdit.pointOfSale,
+            invoice_number: invoiceEdit.invoiceNumber,
+          }
+          : { total_amount: invoiceEdit.totalAmount }),
         issue_date: invoiceEdit.issueDate || null,
-        total_amount: invoiceEdit.totalAmount,
         ...(isSales
           ? { estimated_payment_date: invoiceEdit.dueDate || null }
           : { due_date: invoiceEdit.dueDate || null }),
@@ -314,7 +323,11 @@ const InvoiceDetailsDialog = ({
                   : startEditingInvoice()
               )}
             >
-              {editingInvoice ? 'Cancelar edición' : 'Editar fecha o importe'}
+              {editingInvoice
+                ? 'Cancelar edición'
+                : hasFullAccess
+                  ? 'Editar número o fechas'
+                  : 'Editar fecha o importe'}
             </Button>
           </SectionHeading>
           {invoiceEditMessage && (
@@ -328,6 +341,56 @@ const InvoiceDetailsDialog = ({
           {editingInvoice && invoiceEdit && (
             <Form onSubmit={handleInvoiceUpdate}>
               <FormGrid>
+                {hasFullAccess && (
+                  <>
+                    <FormField>
+                      <label htmlFor="invoice-edit-letter">Letra</label>
+                      <FormInput
+                        id="invoice-edit-letter"
+                        type="text"
+                        maxLength={1}
+                        value={invoiceEdit.letter}
+                        onChange={(event) => setInvoiceEdit({
+                          ...invoiceEdit,
+                          letter: event.target.value.toUpperCase(),
+                        })}
+                        required
+                      />
+                    </FormField>
+                    <FormField>
+                      <label htmlFor="invoice-edit-point-of-sale">Punto de venta</label>
+                      <FormInput
+                        id="invoice-edit-point-of-sale"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]+"
+                        maxLength={5}
+                        value={invoiceEdit.pointOfSale}
+                        onChange={(event) => setInvoiceEdit({
+                          ...invoiceEdit,
+                          pointOfSale: event.target.value,
+                        })}
+                        required
+                      />
+                    </FormField>
+                    <FormField>
+                      <label htmlFor="invoice-edit-invoice-number">Número de factura</label>
+                      <FormInput
+                        id="invoice-edit-invoice-number"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]+"
+                        maxLength={8}
+                        value={invoiceEdit.invoiceNumber}
+                        onChange={(event) => setInvoiceEdit({
+                          ...invoiceEdit,
+                          invoiceNumber: event.target.value,
+                        })}
+                        required
+                      />
+                    </FormField>
+                  </>
+                )}
                 <FormField>
                   <label htmlFor="invoice-edit-issue-date">Fecha de emisión</label>
                   <FormInput
@@ -354,21 +417,23 @@ const InvoiceDetailsDialog = ({
                     })}
                   />
                 </FormField>
-                <FormField>
-                  <label htmlFor="invoice-edit-total-amount">Importe</label>
-                  <FormInput
-                    id="invoice-edit-total-amount"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={invoiceEdit.totalAmount}
-                    onChange={(event) => setInvoiceEdit({
-                      ...invoiceEdit,
-                      totalAmount: event.target.value,
-                    })}
-                    required
-                  />
-                </FormField>
+                {!hasFullAccess && (
+                  <FormField>
+                    <label htmlFor="invoice-edit-total-amount">Importe</label>
+                    <FormInput
+                      id="invoice-edit-total-amount"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={invoiceEdit.totalAmount}
+                      onChange={(event) => setInvoiceEdit({
+                        ...invoiceEdit,
+                        totalAmount: event.target.value,
+                      })}
+                      required
+                    />
+                  </FormField>
+                )}
               </FormGrid>
               <Button type="submit" disabled={invoiceEditSaving}>
                 {invoiceEditSaving ? 'Guardando…' : 'Guardar cambios'}
@@ -377,7 +442,7 @@ const InvoiceDetailsDialog = ({
           )}
         </section>
 
-        {!isSales && !invoice.receptor_id && (
+        {!hasFullAccess && !isSales && !invoice.receptor_id && (
           <section>
             <SectionHeading>
               <h3>Empresa destinataria</h3>
