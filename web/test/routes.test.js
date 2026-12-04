@@ -19,6 +19,14 @@ test('Vercel rewrites SPA routes to the frontend entry point', async () => {
     await readFile(new URL('../vercel.json', import.meta.url), 'utf8'),
   );
   assert.deepEqual(config.rewrites, [
+    {
+      source: '/api/companies',
+      destination: 'https://saldosok-back.vercel.app/companies/',
+    },
+    {
+      source: '/api/:path*',
+      destination: 'https://saldosok-back.vercel.app/:path*',
+    },
     { source: '/(.*)', destination: '/index.html' },
   ]);
 });
@@ -41,7 +49,9 @@ test('navigation paths match the routes rendered by AppRoutes', () => {
 
 test('API endpoint paths match the FastAPI routers', () => {
   assert.deepEqual(AUTH_ROUTES, {
+    csrf: '/auth/csrf',
     login: '/auth/token',
+    logout: '/auth/logout',
     verifyEmail: '/tenants/verify-email',
     resendVerification: '/tenants/resend-verification',
     forgotPassword: '/auth/forgot-password',
@@ -62,8 +72,8 @@ test('API endpoint paths match the FastAPI routers', () => {
       delete: COMPANIES_ROUTES.delete(12),
     },
     {
-      list: '/companies/',
-      create: '/companies/',
+      list: '/companies',
+      create: '/companies',
       byCuit: '/companies/cuit/20-123%2F456',
       search: '/companies/search',
       update: '/companies/12',

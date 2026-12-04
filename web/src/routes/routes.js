@@ -14,8 +14,8 @@ export const DASHBOARD_ROUTES = {
 };
 
 export const COMPANIES_ROUTES = {
-  list: '/companies/',
-  create: '/companies/',
+  list: '/companies',
+  create: '/companies',
   byCuit: (taxId) => `/companies/cuit/${encodeURIComponent(taxId)}`,
   search: '/companies/search',
   update: (companyId) => `/companies/${companyId}`,

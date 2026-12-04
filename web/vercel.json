@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/companies",
+      "destination": "https://saldosok-back.vercel.app/companies/"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://saldosok-back.vercel.app/:path*"
     },
