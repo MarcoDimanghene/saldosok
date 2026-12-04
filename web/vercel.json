@@ -5,6 +5,18 @@
       "destination": "https://saldosok-back.vercel.app/companies/"
     },
     {
+      "source": "/api/users",
+      "destination": "https://saldosok-back.vercel.app/users/"
+    },
+    {
+      "source": "/api/tenants",
+      "destination": "https://saldosok-back.vercel.app/tenants/"
+    },
+    {
+      "source": "/api/audit",
+      "destination": "https://saldosok-back.vercel.app/audit/"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://saldosok-back.vercel.app/:path*"
     },

@@ -24,6 +24,18 @@ test('Vercel rewrites SPA routes to the frontend entry point', async () => {
       destination: 'https://saldosok-back.vercel.app/companies/',
     },
     {
+      source: '/api/users',
+      destination: 'https://saldosok-back.vercel.app/users/',
+    },
+    {
+      source: '/api/tenants',
+      destination: 'https://saldosok-back.vercel.app/tenants/',
+    },
+    {
+      source: '/api/audit',
+      destination: 'https://saldosok-back.vercel.app/audit/',
+    },
+    {
       source: '/api/:path*',
       destination: 'https://saldosok-back.vercel.app/:path*',
     },
@@ -60,7 +72,7 @@ test('API endpoint paths match the FastAPI routers', () => {
   });
   assert.deepEqual(DASHBOARD_ROUTES, { summary: '/dashboard/summary' });
   assert.deepEqual(IMPORTS_ROUTES, { finance: '/imports/finance' });
-  assert.deepEqual(AUDIT_ROUTES, { list: '/audit/' });
+  assert.deepEqual(AUDIT_ROUTES, { list: '/audit' });
 
   assert.deepEqual(
     {
@@ -93,8 +105,8 @@ test('API endpoint paths match the FastAPI routers', () => {
       delete: USERS_ROUTES.delete(7),
     },
     {
-      list: '/users/',
-      create: '/users/',
+      list: '/users',
+      create: '/users',
       me: '/users/me',
       byId: '/users/7',
       invitation: '/users/7/invitation',
@@ -105,8 +117,8 @@ test('API endpoint paths match the FastAPI routers', () => {
   );
 
   assert.deepEqual(TENANTS_ROUTES, {
-    list: '/tenants/',
-    create: '/tenants/',
+    list: '/tenants',
+    create: '/tenants',
     me: '/tenants/me',
     update: '/tenants/me',
   });

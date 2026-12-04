@@ -23,8 +23,8 @@ export const COMPANIES_ROUTES = {
 };
 
 export const USERS_ROUTES = {
-  list: '/users/',
-  create: '/users/',
+  list: '/users',
+  create: '/users',
   me: '/users/me',
   byId: (userId) => `/users/${userId}`,
   invitation: (userId) => `/users/${userId}/invitation`,
@@ -34,8 +34,8 @@ export const USERS_ROUTES = {
 };
 
 export const TENANTS_ROUTES = {
-  list: '/tenants/',
-  create: '/tenants/',
+  list: '/tenants',
+  create: '/tenants',
   me: '/tenants/me',
   update: '/tenants/me',
 };
@@ -80,7 +80,7 @@ export const IMPORTS_ROUTES = {
 };
 
 export const AUDIT_ROUTES = {
-  list: '/audit/',
+  list: '/audit',
 };
 
 export const ROUTE_MAP = {
