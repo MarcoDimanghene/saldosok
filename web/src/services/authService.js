@@ -1,11 +1,32 @@
 import { apiClient } from './apiClient';
 import { AUTH_ROUTES, USERS_ROUTES } from '../routes/routes';
+import {
+  clearCsrfToken,
+  getCsrfToken,
+  setCsrfToken,
+} from '../util/csrfToken';
+
+export const initializeCsrfToken = async () => {
+  const data = await apiClient.get(AUTH_ROUTES.csrf, { auth: false });
+  setCsrfToken(data.csrf_token);
+  return data.csrf_token;
+};
 
 export const login = async (username, password) => {
+  if (!getCsrfToken()) await initializeCsrfToken();
   const formData = new FormData();
   formData.append('username', username);
   formData.append('password', password);
-  return apiClient.postForm('/auth/token', formData, { auth: false });
+  const data = await apiClient.postForm(AUTH_ROUTES.login, formData, { auth: false });
+  setCsrfToken(data.csrf_token);
+  return data;
+};
+
+export const logout = async () => {
+  if (!getCsrfToken()) await initializeCsrfToken();
+  const result = await apiClient.post(AUTH_ROUTES.logout, {}, { auth: false });
+  clearCsrfToken();
+  return result;
 };
 
 export const getCurrentUser = () => apiClient.get(USERS_ROUTES.me);

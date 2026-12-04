@@ -1,10 +1,11 @@
 import hashlib
+from http.cookies import SimpleCookie
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request, Response
 from pydantic import ValidationError
 from jose import jwt
 from sqlalchemy import create_engine
@@ -18,7 +19,13 @@ from back.schemas.tenants import TenantRegister
 from back.schemas.user import EmailVerificationToken
 from database.database import Base
 from database.config import settings
-from database.security import get_password_hash
+from database.security import (
+    ACCESS_TOKEN_COOKIE,
+    CSRF_TOKEN_COOKIE,
+    get_current_user,
+    get_password_hash,
+    password_token_version,
+)
 
 
 class EmailVerificationTests(unittest.TestCase):
@@ -54,19 +61,56 @@ class EmailVerificationTests(unittest.TestCase):
 
     def test_unverified_user_can_login(self):
         form = SimpleNamespace(username=self.user.email, password="secret")
-        result = login_for_access_token(form, self.session)
-        self.assertEqual(result["token_type"], "bearer")
-        self.assertTrue(result["access_token"])
+        csrf_token = "initial-csrf-token"
+        request = Request({
+            "type": "http",
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/auth/token",
+            "raw_path": b"/auth/token",
+            "query_string": b"",
+            "headers": [
+                (b"cookie", f"{CSRF_TOKEN_COOKIE}={csrf_token}".encode()),
+                (b"x-csrf-token", csrf_token.encode()),
+                (b"origin", b"http://localhost:5173"),
+            ],
+            "client": ("testclient", 50000),
+            "server": ("testserver", 80),
+        })
+        response = Response()
+
+        result = login_for_access_token(request, response, form, self.session)
+
+        self.assertEqual(result["token_type"], "cookie")
+        self.assertNotIn("access_token", result)
+        cookies = SimpleCookie()
+        for header in response.headers.getlist("set-cookie"):
+            cookies.load(header)
+        self.assertIn(ACCESS_TOKEN_COOKIE, cookies)
+        self.assertIn("httponly", response.headers.get("set-cookie").lower())
+        access_token = cookies[ACCESS_TOKEN_COOKIE].value
         payload = jwt.decode(
-            result["access_token"],
+            access_token,
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM],
+        )
+        self.assertEqual(
+            payload["password_version"],
+            password_token_version(self.user.hashed_password),
         )
         expires_at = datetime.fromtimestamp(payload["exp"], timezone.utc)
         self.assertGreater(
             expires_at,
             datetime.now(timezone.utc) + timedelta(days=364),
         )
+        self.assertIs(get_current_user(access_token, self.session), self.user)
+
+        self.user.hashed_password = get_password_hash("new-secret")
+        self.session.commit()
+        with self.assertRaises(HTTPException) as error:
+            get_current_user(access_token, self.session)
+        self.assertEqual(error.exception.status_code, 401)
 
     def test_verification_token_is_single_use(self):
         raw_token = "one-time-token"

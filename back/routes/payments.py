@@ -31,6 +31,7 @@ def create_payment_request(
         db=db,
         tenant_id=current_user.tenant_id,
         request=request,
+        solicitante_user_id=current_user.id,
     )
 
 

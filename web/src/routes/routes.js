@@ -1,5 +1,7 @@
 export const AUTH_ROUTES = {
+  csrf: '/auth/csrf',
   login: '/auth/token',
+  logout: '/auth/logout',
   verifyEmail: '/tenants/verify-email',
   resendVerification: '/tenants/resend-verification',
   forgotPassword: '/auth/forgot-password',

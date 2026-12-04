@@ -32,8 +32,12 @@ const Sidebar = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error('No se pudo cerrar la sesión en el servidor.', error);
+    }
     navigate('/login', { replace: true });
   };
 

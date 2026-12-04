@@ -161,6 +161,7 @@ class PaymentRequestTests(unittest.TestCase):
         )
 
         self.assertEqual(completed_request.estado, "REALIZADO")
+        self.assertEqual(payment.fecha_pago, date(2026, 12, 1))
         self.assertIsNone(payment.factura_compra_id)
         self.assertEqual(payment.empresa_id, self.supplier.id)
         self.assertEqual(payment.monto, Decimal("75.00"))
@@ -342,6 +343,35 @@ class PaymentRequestTests(unittest.TestCase):
                 PaymentRequestExecute(fecha_pago=date.today()),
             )
         self.assertEqual(tenant_error.exception.status_code, 404)
+
+    def test_request_list_includes_the_user_who_submitted_it(self):
+        requester = models.User(
+            nombre="María Solicitante",
+            username="maria.solicitante",
+            hashed_password="test-hash",
+            tenant_id=self.tenant.id,
+        )
+        self.session.add(requester)
+        self.session.commit()
+
+        request = create_payment_request(
+            self.session,
+            self.tenant.id,
+            self.request_data("10.00", self.invoice.id),
+            solicitante_user_id=requester.id,
+        )
+
+        listed_request = get_payment_requests(
+            self.session,
+            self.tenant.id,
+            estado="PENDIENTE",
+        )[0]
+
+        self.assertEqual(listed_request.id, request.id)
+        self.assertEqual(
+            listed_request.solicitante_nombre,
+            "María Solicitante",
+        )
 
     def test_payment_and_collection_dates_update_with_tenant_scope(self):
         payment = models.PurchasePayment(

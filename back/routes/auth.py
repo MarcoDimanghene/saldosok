@@ -2,7 +2,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -11,16 +11,36 @@ from back import models, schemas
 from back.services.audit import record_audit_event
 from back.models.user import User
 from database.database import get_db
-from database.security import create_access_token, get_password_hash, verify_password
+from database.security import (
+    CSRF_TOKEN_COOKIE,
+    clear_auth_cookies,
+    create_access_token,
+    get_password_hash,
+    password_token_version,
+    set_access_token_cookie,
+    set_csrf_token_cookie,
+    verify_csrf_request,
+    verify_password,
+)
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
 
+@router.get("/csrf")
+def get_csrf_token(request: Request, response: Response):
+    csrf_token = request.cookies.get(CSRF_TOKEN_COOKIE) or secrets.token_urlsafe(32)
+    set_csrf_token_cookie(response, csrf_token)
+    return {"csrf_token": csrf_token}
+
+
 @router.post("/token")
 def login_for_access_token(
+    request: Request,
+    response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db)
 ):
+    verify_csrf_request(request)
     login_name = form_data.username.strip().lower()
     user = db.query(User).filter(
         or_(User.username == login_name, User.email == login_name)
@@ -42,11 +62,24 @@ def login_for_access_token(
         )
     # 4. Generamos el JWT incluyendo el id del usuario (sub) y su tenant_id en los claims
     access_token = create_access_token(
-        data={"sub": str(user.id), "tenant_id": user.tenant_id}
+        data={
+            "sub": str(user.id),
+            "tenant_id": user.tenant_id,
+            "password_version": password_token_version(user.hashed_password),
+        }
     )
+    csrf_token = secrets.token_urlsafe(32)
+    set_access_token_cookie(response, access_token)
+    set_csrf_token_cookie(response, csrf_token)
 
-    # 5. Retornamos la respuesta requerida por el estándar OAuth2
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {"csrf_token": csrf_token, "token_type": "cookie"}
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response):
+    verify_csrf_request(request)
+    clear_auth_cookies(response)
+    return {"message": "La sesión se cerró correctamente."}
 
 
 @router.post("/forgot-password", response_model=schemas.EmailVerificationResponse)

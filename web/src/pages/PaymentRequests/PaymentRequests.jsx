@@ -406,6 +406,7 @@ const PaymentRequests = () => {
                 <thead>
                   <tr>
                     <th>Fecha</th>
+                    <th>Solicitó</th>
                     <th>Proveedor</th>
                     <th>Factura / planilla</th>
                     <th>Importe</th>
@@ -420,6 +421,7 @@ const PaymentRequests = () => {
                     return (
                       <tr key={request.id}>
                         <td>{formatDate(request.fecha_solicitud)}</td>
+                        <td>{request.solicitante_nombre || 'No disponible'}</td>
                         <td>
                           {companiesById.get(request.empresa_id) || `Empresa #${request.empresa_id}`}
                         </td>
@@ -451,7 +453,7 @@ const PaymentRequests = () => {
                                 <ExecutionForm onSubmit={(event) => handleExecute(event, request)}>
                                   <FormGrid>
                                     <FormField>
-                                      Fecha de pago
+                                      Fecha de ejecución
                                       <FormInput
                                         name="fecha_pago"
                                         type="date"

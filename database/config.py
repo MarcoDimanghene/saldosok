@@ -25,4 +25,20 @@ class Settings(BaseSettings):
         extra="ignore"              # Ignora variables adicionales si no están definidas en esta clase
     )
 
+    @property
+    def secure_cookies(self) -> bool:
+        return (
+            self.APP_ENV.lower() == "production"
+            or self.FRONTEND_URL.lower().startswith("https://")
+        )
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        return list(dict.fromkeys([
+            self.FRONTEND_URL,
+            "https://web-iota-sable-22.vercel.app",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ]))
+
 settings = Settings()

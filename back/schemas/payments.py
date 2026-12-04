@@ -119,6 +119,7 @@ class PaymentRequestResponse(BaseModel):
     fecha_solicitud: date
     estado: PaymentRequestStatus
     notas: Optional[str] = None
+    solicitante_nombre: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

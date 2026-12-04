@@ -1,7 +1,9 @@
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -16,7 +18,9 @@ from back.models.user import User
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # Le indica a FastAPI/Swagger dónde estará el endpoint para pedir el token
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token", auto_error=False)
+ACCESS_TOKEN_COOKIE = "saldook_access_token"
+CSRF_TOKEN_COOKIE = "saldook_csrf_token"
 
 
 def get_password_hash(password: str) -> str:
@@ -40,13 +44,99 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return encoded_jwt
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+def password_token_version(hashed_password: str) -> str:
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        hashed_password.encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _cookie_options(max_age: int) -> dict:
+    return {
+        "max_age": max_age,
+        "path": "/",
+        "secure": settings.secure_cookies,
+        "samesite": "lax",
+    }
+
+
+def set_access_token_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        value=token,
+        httponly=True,
+        **_cookie_options(settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60),
+    )
+
+
+def set_csrf_token_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=CSRF_TOKEN_COOKIE,
+        value=token,
+        httponly=False,
+        **_cookie_options(settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60),
+    )
+
+
+def clear_auth_cookies(response: Response) -> None:
+    options = _cookie_options(0)
+    response.delete_cookie(
+        key=ACCESS_TOKEN_COOKIE,
+        httponly=True,
+        **options,
+    )
+    response.delete_cookie(
+        key=CSRF_TOKEN_COOKIE,
+        httponly=False,
+        **options,
+    )
+
+
+def verify_csrf_request(request: Request) -> None:
+    cookie_token = request.cookies.get(CSRF_TOKEN_COOKIE)
+    header_token = request.headers.get("x-csrf-token")
+    origin = request.headers.get("origin")
+
+    if origin and origin not in settings.allowed_origins:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El origen de la solicitud no está permitido.",
+        )
+    if (
+        not cookie_token
+        or not header_token
+        or not hmac.compare_digest(cookie_token, header_token)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No se pudo validar la protección CSRF.",
+        )
+
+
+def get_current_user(
+    token: Optional[str] = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+    request: Request = None,
+) -> User:
     """Obtiene el usuario actual a partir del token JWT proporcionado."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="No se pudo validar las credenciales.",
         headers={"WWW-Authenticate": "Bearer"},
     )
+    is_cookie_auth = False
+    if not token and request:
+        token = request.cookies.get(ACCESS_TOKEN_COOKIE)
+        is_cookie_auth = bool(token)
+    if not token:
+        raise credentials_exception
+    if (
+        is_cookie_auth
+        and request.method.upper() not in {"GET", "HEAD", "OPTIONS"}
+    ):
+        verify_csrf_request(request)
+
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         subject = payload.get("sub")
@@ -59,6 +149,16 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     user = db.query(User).filter(User.id == user_id).first()
     
     if user is None:
+        raise credentials_exception
+
+    token_password_version = payload.get("password_version")
+    if (
+        not isinstance(token_password_version, str)
+        or not hmac.compare_digest(
+            token_password_version,
+            password_token_version(user.hashed_password),
+        )
+    ):
         raise credentials_exception
         
     if not user.is_active:

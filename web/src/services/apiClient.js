@@ -1,12 +1,12 @@
 import { API_URL } from '../config/appConfig';
-import { getToken } from '../util/tokenStorage';
+import { getCsrfToken } from '../util/csrfToken';
 
-async function request(path, { method = 'GET', body, auth = true, formData } = {}) {
+async function request(path, { method = 'GET', body, formData } = {}) {
   const headers = {};
 
-  if (auth) {
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
+    const csrfToken = getCsrfToken();
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
   }
 
   if (body) headers['Content-Type'] = 'application/json';
@@ -15,6 +15,7 @@ async function request(path, { method = 'GET', body, auth = true, formData } = {
     method,
     headers,
     body: formData ?? (body ? JSON.stringify(body) : undefined),
+    credentials: 'include',
   });
 
   if (!response.ok) {

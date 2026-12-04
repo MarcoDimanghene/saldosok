@@ -2,9 +2,9 @@ from decimal import Decimal
 from datetime import date
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from back import models, schemas
 from back.services.audit import record_audit_event, snapshot_fields
@@ -171,6 +171,7 @@ def create_payment_request(
     db: Session,
     tenant_id: int,
     request: schemas.PaymentRequestCreate,
+    solicitante_user_id: int | None = None,
 ):
     company = _validate_movement_company(
         db,
@@ -233,6 +234,7 @@ def create_payment_request(
             payment_request,
             _PAYMENT_REQUEST_AUDIT_FIELDS,
         ),
+        actor_user_id=solicitante_user_id,
     )
     try:
         db.commit()
@@ -250,15 +252,40 @@ def get_payment_requests(
     skip: int = 0,
     limit: int = 100,
 ):
-    query = db.query(models.PaymentRequest).filter(
-        models.PaymentRequest.tenant_id == tenant_id
+    payment_request = models.PaymentRequest
+    audit_event = aliased(models.AuditLog)
+    requester = aliased(models.User)
+    query = db.query(
+        payment_request,
+        requester.nombre,
+        requester.username,
+    ).outerjoin(
+        audit_event,
+        and_(
+            audit_event.tenant_id == payment_request.tenant_id,
+            audit_event.entity_type == "payment_request",
+            audit_event.entity_id == payment_request.id,
+            audit_event.action == "created",
+        ),
+    ).outerjoin(
+        requester,
+        requester.id == audit_event.actor_user_id,
+    ).filter(
+        payment_request.tenant_id == tenant_id
     )
     if estado is not None:
-        query = query.filter(models.PaymentRequest.estado == estado)
-    return query.order_by(
-        models.PaymentRequest.fecha_solicitud.desc(),
-        models.PaymentRequest.id.desc(),
+        query = query.filter(payment_request.estado == estado)
+    rows = query.order_by(
+        payment_request.fecha_solicitud.desc(),
+        payment_request.id.desc(),
     ).offset(skip).limit(limit).all()
+
+    requests = []
+    for row, requester_name, requester_username in rows:
+        response = schemas.PaymentRequestResponse.model_validate(row)
+        response.solicitante_nombre = requester_name or requester_username
+        requests.append(response)
+    return requests
 
 
 def execute_payment_request(

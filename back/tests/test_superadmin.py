@@ -1,11 +1,13 @@
 import unittest
 from types import SimpleNamespace
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from back.models.user import User
 from back.schemas.user import UserCreate, UserUpdate
 from database.security import (
+    ACCESS_TOKEN_COOKIE,
+    CSRF_TOKEN_COOKIE,
     create_access_token,
     get_current_superadmin,
     get_current_user,
@@ -50,6 +52,27 @@ class GetCurrentSuperadminTests(unittest.TestCase):
             get_current_user(token, db=None)
 
         self.assertEqual(error.exception.status_code, 401)
+
+    def test_cookie_authenticated_mutations_require_a_matching_csrf_token(self):
+        request = Request({
+            "type": "http",
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/users/",
+            "raw_path": b"/users/",
+            "query_string": b"",
+            "headers": [
+                (b"cookie", f"{ACCESS_TOKEN_COOKIE}=invalid; {CSRF_TOKEN_COOKIE}=csrf".encode()),
+            ],
+            "client": ("testclient", 50000),
+            "server": ("testserver", 80),
+        })
+
+        with self.assertRaises(HTTPException) as error:
+            get_current_user(token=None, db=None, request=request)
+
+        self.assertEqual(error.exception.status_code, 403)
 
 
 if __name__ == "__main__":
