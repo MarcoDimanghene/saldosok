@@ -6,14 +6,25 @@ import {
   setCsrfToken,
 } from '../util/csrfToken';
 
-export const initializeCsrfToken = async () => {
-  const data = await apiClient.get(AUTH_ROUTES.csrf, { auth: false });
-  setCsrfToken(data.csrf_token);
-  return data.csrf_token;
+let csrfInitialization;
+
+export const initializeCsrfToken = () => {
+  if (!csrfInitialization) {
+    csrfInitialization = apiClient
+      .get(AUTH_ROUTES.csrf, { auth: false })
+      .then((data) => {
+        setCsrfToken(data.csrf_token);
+        return data.csrf_token;
+      })
+      .finally(() => {
+        csrfInitialization = null;
+      });
+  }
+  return csrfInitialization;
 };
 
 export const login = async (username, password) => {
-  if (!getCsrfToken()) await initializeCsrfToken();
+  await initializeCsrfToken();
   const formData = new FormData();
   formData.append('username', username);
   formData.append('password', password);

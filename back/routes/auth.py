@@ -28,6 +28,7 @@ router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
 @router.get("/csrf")
 def get_csrf_token(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     csrf_token = request.cookies.get(CSRF_TOKEN_COOKIE) or secrets.token_urlsafe(32)
     set_csrf_token_cookie(response, csrf_token)
     return {"csrf_token": csrf_token}

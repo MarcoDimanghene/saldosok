@@ -12,7 +12,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from back import models
-from back.routes.auth import login_for_access_token
+from back.routes.auth import get_csrf_token, login_for_access_token
 from back.routes.tenants import register_tenant_with_user, verify_email
 from back.services.email import send_verification_email
 from back.schemas.tenants import TenantRegister
@@ -54,6 +54,29 @@ class EmailVerificationTests(unittest.TestCase):
     def tearDown(self):
         self.session.close()
         self.engine.dispose()
+
+    def test_csrf_endpoint_sets_a_non_cacheable_cookie(self):
+        request = Request({
+            "type": "http",
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/auth/csrf",
+            "raw_path": b"/auth/csrf",
+            "query_string": b"",
+            "headers": [],
+            "client": ("testclient", 50000),
+            "server": ("testserver", 80),
+        })
+        response = Response()
+
+        result = get_csrf_token(request, response)
+
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(
+            result["csrf_token"],
+            SimpleCookie(response.headers["set-cookie"])[CSRF_TOKEN_COOKIE].value,
+        )
 
     def test_outgoing_email_is_disabled(self):
         with self.assertRaisesRegex(RuntimeError, "está desactivado"):
